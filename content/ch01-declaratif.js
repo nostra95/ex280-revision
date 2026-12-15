@@ -1,0 +1,481 @@
+/* Chapitre 1 : Gestion déclarative des ressources */
+EX280.addChapter({
+  id: 'ch01',
+  num: 1,
+  title: 'Gestion déclarative des ressources',
+  short: 'Déclaratif & Kustomize',
+  goal: 'Déployer et mettre à jour des applications à partir de manifestes, paramétrés pour plusieurs environnements avec Kustomize.',
+  status: 'complete',
+  sections: [
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'imperatif-declaratif',
+      title: 'Impératif vs déclaratif',
+      blocks: [
+        { t: 'p', h: "Une application Kubernetes = plusieurs ressources (Deployment, Service, Route, ConfigMap, Secret…) qui doivent rester cohérentes entre elles. Il existe deux façons de les gérer :" },
+        {
+          t: 'compare',
+          left: {
+            title: '⚙️ Impératif', items: [
+              'Une commande = une action : <code>oc create deployment</code>, <code>oc set env</code>, <code>oc expose</code>…',
+              'Pratique pour <b>développer, tester, expérimenter</b>.',
+              'Messages d’erreur clairs : l’erreur arrive juste après le composant ajouté (comme un débogueur pas à pas).',
+              '❌ Difficile à reproduire, pas de contrôle de version, pas compatible GitOps.',
+            ],
+          },
+          right: {
+            title: '📄 Déclaratif', items: [
+              'Tu décris l’<b>état voulu</b> dans un <b>manifeste</b> YAML (ou JSON).',
+              'Une seule commande applique tout : <code>oc apply -f</code>.',
+              '✅ Reproductible, versionné dans Git, retour arrière possible, base du <b>GitOps / CI/CD</b>.',
+              'Débogage parfois plus dur : on débogue une application “complète”.',
+            ],
+          },
+        },
+        {
+          t: 'diagram', caption: 'Le cluster compare l’état voulu (manifeste) à l’état réel et converge.',
+          svg: () => D.svg(760, 190, [
+            D.box(20, 60, 170, 70, 'manifeste.yaml', 'code', 'état VOULU'),
+            D.arrow(190, 95, 300, 95, 'oc apply -f'),
+            D.box(300, 50, 180, 90, 'API OpenShift', 'accent', 'compare voulu / réel'),
+            D.arrow(480, 95, 580, 95, 'crée / modifie'),
+            D.box(580, 60, 160, 70, 'Cluster', 'ok', 'état RÉEL'),
+            D.path('M 660 130 C 660 180, 390 180, 390 140', 'boucle de réconciliation', 525, 182, true),
+            D.text(105, 40, 'versionné dans Git', 'd-note'),
+          ], 'Déclaratif'),
+        },
+        { t: 'h', h: 'Exemple impératif' },
+        { t: 'code', code: "oc create deployment db-pod --port 3306 \\\n  --image registry.redhat.io/rhel10/mariadb-118:1785156451\n\n# le pod plante : il manque des variables d'environnement\noc set env deployment/db-pod \\\n  MYSQL_USER='user1' MYSQL_PASSWORD='mypa55w0rd' MYSQL_DATABASE='items'" },
+        { t: 'p', h: "Chaque correction est une nouvelle commande qu'il faut retenir et rejouer dans le bon ordre. En production, on préfère un fichier qui contient <b>tout</b>." },
+        { t: 'reveal', q: 'Cite les 3 inconvénients des commandes impératives donnés par le cours.', a: 'Reproductibilité difficile, absence de contrôle de version, pas de support GitOps.' },
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'creer-manifestes',
+      title: 'Créer des manifestes',
+      blocks: [
+        { t: 'p', h: 'Écrire un manifeste from scratch prend du temps. Deux astuces pour partir d’une base :' },
+        {
+          t: 'list', items: [
+            'Copier la vue <b>YAML</b> d’une ressource dans la console web.',
+            'Utiliser une commande impérative avec <code>--dry-run=client -o yaml</code> : rien n’est créé, le YAML est juste affiché.',
+          ],
+        },
+        { t: 'code', code: 'oc create deployment hello-openshift -o yaml \\\n  --image quay.io/redhattraining/hello-world-nginx:v1.0 \\\n  --save-config \\\n  --dry-run=client \\\n  > ~/my-app/example-deployment.yaml', title: 'Générer un manifeste de départ' },
+        {
+          t: 'table', head: ['Option', 'Effet'], rows: [
+            ['<code>-o yaml</code>', 'Sortie au format YAML.'],
+            ['<code>--dry-run=client</code>', 'Simulation locale : <b>rien n’est envoyé</b> au cluster, l’objet est juste affiché.'],
+            ['<code>--save-config</code>', 'Ajoute l’annotation <code>kubectl.kubernetes.io/last-applied-configuration</code>, utilisée ensuite par <code>oc apply</code>.'],
+          ],
+        },
+        { t: 'try', cmds: ['oc create deployment hello-openshift --image quay.io/redhattraining/hello-world-nginx:v1.0 --dry-run=client -o yaml'] },
+        { t: 'p', h: 'Ensuite on <b>nettoie</b> le manifeste (champs vides/null : <code>creationTimestamp: null</code>, <code>status: {}</code>, <code>resources: {}</code>…) et on le <b>personnalise</b> :' },
+        { t: 'code', code: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  namespace: resource-manifests   # ① évite de déployer dans le mauvais projet\n  labels:\n    app: hello-openshift\n  name: hello-openshift\nspec:\n  replicas: 2                     # ② deux répliques au lieu d\'une\n  selector:\n    matchLabels:\n      app: hello-openshift\n  template:\n    metadata:\n      labels:\n        app: hello-openshift\n    spec:\n      containers:\n      - image: quay.io/redhattraining/hello-world-nginx:v1.0\n        name: hello-world-nginx\n        ports:\n        - containerPort: 8080     # ③ port utilisé par le service\n          protocol: TCP', title: 'Manifeste nettoyé et personnalisé' },
+        {
+          t: 'callout', kind: 'tip', title: 'oc explain = ta doc intégrée',
+          h: "Pour connaître un champ : <code>oc explain deployment.spec.template.spec</code>. Ajoute <code>--recursive</code> pour voir toute l'arborescence. Indispensable à l’examen quand tu ne te souviens plus du nom exact d’un champ.",
+        },
+        { t: 'try', cmds: ['oc explain deployment.spec.template.spec', 'oc explain deployment.spec.replicas'] },
+        { t: 'h', h: 'Un fichier ou plusieurs ?' },
+        { t: 'p', h: 'Tu peux mettre plusieurs manifestes dans <b>un seul fichier</b>, séparés par une ligne <code>---</code>, ou un manifeste par fichier. C’est une question d’organisation : un fichier unique garde ensemble les ressources liées, plusieurs fichiers facilitent le partage.' },
+        { t: 'code', code: '---\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: hello-openshift\n...\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: hello-openshift\n...' },
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'create-apply',
+      title: 'oc create -f vs oc apply -f',
+      blocks: [
+        { t: 'p', h: '<code>oc create -f</code> crée les ressources d’un fichier, d’un <b>répertoire</b> ou d’une <b>URL</b>. Avec <code>-R</code> (<code>--recursive=true</code>) il parcourt aussi les sous-répertoires.' },
+        { t: 'code', code: '$ tree my-app\nmy-app\n├── example_deployment.yaml\n└── service\n    └── example_service.yaml\n\n$ oc create -R -f ~/my-app\ndeployment.apps/hello-openshift created\nservice/hello-openshift created\n\n$ oc create -f https://example.com/example-apps/deployment.yaml' },
+        {
+          t: 'compare',
+          left: { title: 'oc create -f', items: ['<b>Impératif</b> même avec un fichier.', 'Erreur <code>AlreadyExists</code> si la ressource existe déjà.', 'N’enregistre l’annotation <i>last-applied</i> qu’avec <code>--save-config</code>.'] },
+          right: { title: 'oc apply -f', items: ['<b>Déclaratif</b> : crée OU met à jour.', 'Compare l’état voulu et l’état actuel, n’applique que la différence.', 'Met à jour l’annotation <code>last-applied-configuration</code>.'] },
+        },
+        { t: 'h', h: 'Comment oc apply décide (fusion à 3 sources)' },
+        {
+          t: 'diagram', caption: 'oc apply compare 3 sources pour calculer la modification.',
+          svg: () => D.svg(760, 240, [
+            D.box(20, 20, 200, 56, '① Manifeste (fichier)', 'code'),
+            D.box(20, 92, 200, 56, '② Config live\n(dans le cluster)', ''),
+            D.box(20, 164, 200, 56, '③ Annotation\nlast-applied-configuration', 'muted'),
+            D.arrow(220, 48, 330, 110),
+            D.arrow(220, 120, 330, 120),
+            D.arrow(220, 192, 330, 130),
+            D.box(330, 80, 160, 80, 'oc apply', 'accent', 'fusion 3 voies'),
+            D.arrow(490, 120, 560, 120),
+            D.box(560, 20, 185, 56, 'N’existe pas → créé', 'ok'),
+            D.box(560, 92, 185, 56, 'Champs modifiés →\nconfigured', 'warn'),
+            D.box(560, 164, 185, 56, 'Champ retiré du fichier\n→ supprimé du live', ''),
+          ], 'oc apply'),
+        },
+        {
+          t: 'list', items: [
+            'Si la ressource n’existe pas → elle est <b>créée</b>.',
+            'Si un champ est présent dans <i>last-applied</i> mais <b>plus dans le manifeste</b> → il est <b>supprimé</b> de la config live.',
+            'Après application, l’annotation <i>last-applied</i> est mise à jour.',
+            'Sortie possible par ressource : <code>created</code>, <code>configured</code>, <code>unchanged</code>.',
+          ],
+        },
+        { t: 'h', h: 'Valider avant d’appliquer' },
+        { t: 'code', code: 'oc apply -f ~/my-app/example-deployment.yaml \\\n  --dry-run=server --validate=true\ndeployment.apps/hello-openshift created (server dry-run)' },
+        {
+          t: 'table', head: ['Option', 'Que se passe-t-il ?'], rows: [
+            ['<code>--dry-run=client</code>', 'Affiche seulement l’objet qui serait envoyé. Le serveur n’est pas consulté : un YAML valide peut quand même être refusé par le cluster.'],
+            ['<code>--dry-run=server</code>', 'La requête est envoyée et <b>validée par le serveur</b> (politiques, admission…) mais <b>rien n’est persisté</b>. Sortie suffixée par <code>(server dry-run)</code>.'],
+            ['<code>--validate=true</code>', 'Valide l’entrée contre le schéma et échoue si elle est invalide.'],
+          ],
+        },
+        { t: 'callout', kind: 'exam', title: 'Réflexe examen', h: '<code>--dry-run=client -o yaml</code> pour <b>générer</b> un YAML, <code>--dry-run=server</code> pour <b>valider</b> contre le cluster.' },
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'diff-rollout',
+      title: 'oc diff et redémarrage des pods',
+      blocks: [
+        { t: 'p', h: '<code>oc diff -f</code> compare le manifeste à la ressource <b>live</b> et montre seulement les différences <b>significatives</b>. Un simple <code>diff</code> Linux serait pollué par tous les champs que les contrôleurs ajoutent automatiquement (uid, resourceVersion, status…).' },
+        { t: 'code', code: '$ oc diff -f example-deployment.yaml\n-  generation: 1\n+  generation: 2\n...\n-      - image: quay.io/redhattraining/hello-world-nginx:v1.0\n+      - image: quay.io/redhattraining/hello-world-nginx:latest', title: 'Lignes - = live actuel, lignes + = après application' },
+        { t: 'list', items: ['Les valeurs des <b>Secrets</b> sont masquées (<code>***</code>) dans la sortie.', 'Les outils GitOps s’appuient sur <code>oc diff</code> pour détecter les modifications faites hors Git (drift).'] },
+        { t: 'h', h: '⚠️ Piège : ConfigMap / Secret modifié = pods NON redémarrés' },
+        { t: 'p', h: 'Les pods lisent les ConfigMaps et Secrets <b>au démarrage</b>. Si ton manifeste ne change que la valeur d’un Secret ou d’une ConfigMap, <code>oc apply</code> les met à jour mais <b>aucun nouveau pod n’est créé</b> : les pods gardent les anciennes valeurs.' },
+        {
+          t: 'diagram', caption: 'Le scénario de l’exercice guidé : la base de données garde un vieux secret.',
+          svg: () => D.svg(760, 220, [
+            D.box(20, 80, 150, 60, 'oc apply -f .', 'code'),
+            D.arrow(170, 95, 270, 45),
+            D.arrow(170, 125, 270, 175),
+            D.box(270, 15, 220, 60, 'Deployment exoplanets\nnouvelle image', 'ok', '→ nouveau pod (nouveau secret)'),
+            D.box(270, 145, 220, 60, 'Secret database modifié\nDeployment inchangé', 'warn', '→ pod database PAS recréé'),
+            D.arrow(490, 45, 590, 100),
+            D.arrow(490, 175, 590, 120),
+            D.box(590, 80, 150, 60, 'CrashLoopBackOff', 'warn', 'identifiants différents'),
+          ], 'Piège secret'),
+        },
+        { t: 'code', code: 'oc rollout restart deployment/database', title: 'La solution : forcer un redéploiement', try: true },
+        {
+          t: 'list', items: [
+            '<code>oc rollout restart deployment/&lt;nom&gt;</code> recrée les pods progressivement → ils relisent la config. C’est la méthode préférée avec plusieurs répliques (moins d’interruption).',
+            'Avec une seule réplique, supprimer le pod fonctionne aussi (le Deployment en recrée un).',
+            'Kustomize (<code>configMapGenerator</code> / <code>secretGenerator</code>) résout ce problème automatiquement, voir plus loin.',
+          ],
+        },
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'patch',
+      title: 'oc patch',
+      blocks: [
+        { t: 'p', h: '<code>oc patch</code> modifie ou ajoute des champs d’une ressource existante de façon <b>reproductible</b>, à partir d’un extrait JSON/YAML (<code>-p</code>) ou d’un fichier (<code>--patch-file</code>). Utile pour distribuer un correctif avant une mise à jour complète.' },
+        { t: 'code', code: 'oc patch deployment hello -p \\\n  \'{"spec":{"template":{"spec":{"containers":[{"name":"hello-rhel10","resources":{"requests":{"cpu":"100m"}}}]}}}}\'', title: 'Patch en ligne (JSON)' },
+        { t: 'code', code: '# ~/volume-mount.yaml\nspec:\n  template:\n    spec:\n      containers:\n        - name: hello\n          volumeMounts:\n            - name: www\n              mountPath: /usr/share/nginx/html/\n      volumes:\n        - name: www\n          persistentVolumeClaim:\n            claimName: nginx-www\n\n$ oc patch deployment hello --patch-file ~/volume-mount.yaml\ndeployment.apps/hello patched', title: 'Patch depuis un fichier' },
+        { t: 'p', h: 'Le patch est une <b>fusion</b> : si le volume <code>www</code> existe, il est <b>modifié</b> (nouveau claimName, nouveau mountPath) ; s’il n’existe pas, il est <b>créé</b>. Les autres volumes (ex. <code>tls-conf</code>) ne sont pas touchés. Les listes de conteneurs/volumes sont fusionnées par leur <code>name</code>.' },
+        { t: 'try', cmds: ['oc patch deployment exoplanets -p \'{"spec":{"replicas":2}}\''] },
+        { t: 'callout', kind: 'warn', title: 'Attention aux guillemets', h: 'Entoure le JSON de <b>guillemets simples</b> <code>\'...\'</code> pour que le shell ne touche pas aux guillemets doubles.' },
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'kustomize',
+      title: 'Kustomize : base et overlays',
+      blocks: [
+        { t: 'p', h: 'Même application, plusieurs environnements (dev, test, prod), plusieurs régions avec un nombre de répliques différent… <b>Kustomize</b> permet de garder <b>un seul jeu de manifestes de base</b> et d’y superposer des personnalisations <b>sans modifier les fichiers d’origine</b>. Il est intégré à <code>oc</code> et <code>kubectl</code> (option <code>-k</code>).' },
+        { t: 'p', h: 'Kustomize travaille sur des <b>répertoires</b> qui contiennent un fichier <code>kustomization.yaml</code>.' },
+        {
+          t: 'diagram', caption: 'Une base commune, une superposition (overlay) par environnement.',
+          svg: () => D.svg(760, 275, [
+            D.group(20, 20, 230, 230, 'base/', 'muted'),
+            D.box(40, 50, 190, 30, 'deployment.yaml', 'code'),
+            D.box(40, 86, 190, 30, 'service.yaml', 'code'),
+            D.box(40, 122, 190, 30, 'route.yaml', 'code'),
+            D.box(40, 158, 190, 30, 'configmap / secret', 'code'),
+            D.box(40, 200, 190, 36, 'kustomization.yaml', 'accent'),
+            D.group(330, 20, 410, 230, 'overlays/', 'muted'),
+            D.box(350, 55, 170, 50, 'development', '', 'namespace: dev-env'),
+            D.box(350, 120, 170, 50, 'testing', '', 'replicas: 15, env=test'),
+            D.box(350, 185, 170, 50, 'production', 'ok', 'patch.yaml, env=prod'),
+            D.arrow(350, 80, 250, 120, '', { dashed: true }),
+            D.arrow(350, 145, 250, 135, '', { dashed: true }),
+            D.arrow(350, 210, 250, 150, '', { dashed: true }),
+            D.text(290, 262, 'resources: - ../../base', 'd-note'),
+            D.box(560, 105, 165, 70, 'oc apply -k\noverlays/production', 'code'),
+          ], 'Kustomize'),
+        },
+        { t: 'h', h: 'La base' },
+        { t: 'code', code: '# base/kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n- configmap.yaml\n- deployment.yaml\n- secret.yaml\n- service.yaml\n- route.yaml' },
+        { t: 'p', h: '<code>resources</code> liste des <b>fichiers</b> ou des <b>répertoires</b> (qui ont eux-mêmes leur kustomization.yaml). Une base peut donc composer d’autres bases (ex. <code>database</code> + <code>exoplanets</code>).' },
+        { t: 'h', h: 'Un overlay' },
+        { t: 'code', code: '# overlays/development/kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: dev-env\nresources:\n- ../../base' },
+        {
+          t: 'table', head: ['Champ', 'Effet sur TOUTES les ressources'], rows: [
+            ['<code>namespace</code>', 'Force le namespace.'],
+            ['<code>namePrefix</code>', 'Ajoute un préfixe au nom.'],
+            ['<code>nameSuffix</code>', 'Ajoute un suffixe au nom.'],
+            ['<code>labels</code>', 'Ajoute des labels (et aux sélecteurs). Syntaxe : <code>labels: [{pairs: {env: test}}]</code>.'],
+            ['<code>commonAnnotations</code>', 'Ajoute des annotations.'],
+          ],
+        },
+        { t: 'callout', kind: 'warn', title: 'commonLabels est obsolète', h: 'Remplace <code>commonLabels: {env: test}</code> par :<pre>labels:\n- pairs:\n    env: test</pre><code>kustomize edit fix</code> convertit automatiquement, mais seulement avec le binaire <code>kustomize</code> autonome (pas via <code>oc</code>). Sinon, corrige à la main.' },
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'kustomize-patches',
+      title: 'Kustomize : patches',
+      blocks: [
+        { t: 'p', h: 'Le champ <code>patches</code> (Kustomize v5) remplace les anciens <code>patchesJson6902</code> et <code>patchesStrategicMerge</code>. Chaque entrée a un <code>patch</code> (en ligne) ou un <code>path</code> (fichier), et une <code>target</code> (kind + name).' },
+        {
+          t: 'compare',
+          left: { title: 'Patch JSON (RFC 6902)', items: ['Liste d’opérations <code>op</code> / <code>path</code> / <code>value</code>.', 'op : <code>add</code>, <code>replace</code>, <code>remove</code>…', 'Chemin style <code>/spec/replicas</code>.'] },
+          right: { title: 'Strategic merge patch', items: ['Même structure YAML que la ressource cible.', 'Les champs fournis sont <b>fusionnés</b>.', 'Souvent dans un fichier séparé (<code>path: patch.yaml</code>).'] },
+        },
+        { t: 'code', code: '# overlays/testing/kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: test-env\npatches:\n- patch: |-\n    - op: replace\n      path: /metadata/name\n      value: frontend-test\n  target:\n    kind: Deployment\n    name: frontend\n- patch: |-\n    - op: replace\n      path: /spec/replicas\n      value: 15\n  target:\n    kind: Deployment\n    name: frontend\nresources:\n- ../../base\nlabels:\n- pairs:\n    env: test', title: 'Patch JSON en ligne' },
+        { t: 'code', code: '# overlays/production/kustomization.yaml\napiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nnamespace: prod-env\npatches:\n- path: patch.yaml\n  target:\n    kind: Deployment\n    name: frontend\n  options:\n    allowNameChange: true     # autorise patch.yaml à renommer\nresources:\n- ../../base\nlabels:\n- pairs:\n    env: prod\n\n# overlays/production/patch.yaml\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: frontend-prod\nspec:\n  replicas: 5', title: 'Strategic merge depuis un fichier' },
+        { t: 'h', h: 'Afficher, appliquer, supprimer' },
+        {
+          t: 'table', head: ['Commande', 'Rôle'], rows: [
+            ['<code>oc kustomize &lt;dir&gt;</code>', 'Génère et <b>affiche</b> les manifestes finaux, sans rien appliquer.'],
+            ['<code>oc apply -k &lt;dir&gt; --dry-run=server</code>', 'Valide le résultat contre le cluster sans rien créer.'],
+            ['<code>oc apply -k &lt;dir&gt;</code>', 'Génère et applique.'],
+            ['<code>oc delete -k &lt;dir&gt;</code>', 'Supprime toutes les ressources générées par ce répertoire.'],
+          ],
+        },
+        { t: 'try', cmds: ['cd ~/DO280/labs/declarative-review', 'oc kustomize overlays/production', 'oc apply -k base --dry-run=server'] },
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'kustomize-generators',
+      title: 'Kustomize : générateurs',
+      blocks: [
+        { t: 'p', h: '<code>configMapGenerator</code> et <code>secretGenerator</code> créent des ConfigMaps / Secrets à partir de <b>littéraux</b>, de <b>fichiers</b> ou de <b>fichiers .env</b>. Le <code>secretGenerator</code> fait en plus l’encodage <b>base64</b>.' },
+        { t: 'callout', kind: 'exam', title: 'Le point clé : le hash', h: 'Kustomize ajoute un <b>suffixe de hash</b> au nom (<code>hello-app-configmap-9tcmf95d77</code>) et remplace toutes les références dans les Deployments. Si le contenu change → le hash change → le template du pod change → <b>rolling update automatique</b>. Plus besoin de <code>oc rollout restart</code> !' },
+        {
+          t: 'diagram', caption: 'Modifier un littéral déclenche un nouveau déploiement.',
+          svg: () => D.svg(760, 200, [
+            D.box(20, 20, 200, 60, 'msg="Welcome!"', 'code'),
+            D.arrow(220, 50, 300, 50),
+            D.box(300, 20, 230, 60, 'hello-app-configmap-\n9tcmf95d77', ''),
+            D.box(20, 120, 200, 60, 'msg="Welcome Back!"', 'code'),
+            D.arrow(220, 150, 300, 150),
+            D.box(300, 120, 230, 60, 'hello-app-configmap-\n696dm8h728', 'accent'),
+            D.arrow(530, 150, 600, 150),
+            D.box(600, 120, 145, 60, 'Nouveau\nReplicaSet + pod', 'ok'),
+            D.arrow(415, 80, 415, 120, 'nouveau hash', { dx: 50, dy: 4 }),
+          ], 'Générateur'),
+        },
+        { t: 'code', code: 'configMapGenerator:\n- name: configmap-1\n  files:\n  - application.properties   # 1 clé "application.properties" = contenu du fichier\n- name: configmap-2\n  envs:\n  - configmap-2.env          # 1 clé par ligne KEY=VALUE\n- name: configmap-3\n  literals:\n  - name="configmap-3"\n  - description="literal key-value pair"\n\nsecretGenerator:\n- name: secret-1\n  files:\n  - password.txt\n- name: secret-2\n  envs:\n  - secret-mysql.env\n- name: secret-3\n  literals:\n  - MYSQL_DB=mysql\n  - MYSQL_PASS=root', title: 'Les 3 sources : files, envs, literals' },
+        {
+          t: 'table', head: ['Source', 'Résultat dans data:'], rows: [
+            ['<code>files</code>', 'Une clé = <b>nom du fichier</b>, valeur = contenu complet du fichier.'],
+            ['<code>envs</code>', 'Une clé <b>par ligne</b> <code>KEY=VALUE</code> du fichier.'],
+            ['<code>literals</code>', 'Une clé par littéral <code>KEY=VALUE</code>.'],
+          ],
+        },
+        { t: 'h', h: 'generatorOptions' },
+        { t: 'code', code: 'generatorOptions:\n  disableNameSuffixHash: true\n  labels:\n    type: generated-disabled-suffix\n  annotations:\n    note: generated-disabled-suffix' },
+        { t: 'p', h: 'Désactiver le hash est utile quand un <b>opérateur surveille lui-même</b> le contenu : par exemple l’opérateur OAuth d’OpenShift applique automatiquement les changements du secret <b>htpasswd</b>, qui doit garder un nom fixe.' },
+        { t: 'try', cmds: ['cd ~/DO280/labs/declarative-review', 'cat base/kustomization.yaml', 'oc kustomize base'] },
+      ],
+    },
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'synthese',
+      title: 'Synthèse du chapitre',
+      blocks: [
+        {
+          t: 'list', items: [
+            'En production, préfère les <b>manifestes déclaratifs</b> (YAML/JSON, versionnés, reproductibles, GitOps).',
+            'Crée-les depuis la console ou avec <code>--dry-run=client -o yaml</code>, valide avec <code>--dry-run=server</code>, prévisualise avec <code>oc diff</code>, applique avec <code>oc apply</code>.',
+            '<code>oc patch</code> pour des modifications ciblées et reproductibles.',
+            'Un changement de ConfigMap/Secret seul ne redémarre pas les pods → <code>oc rollout restart</code>.',
+            '<b>Kustomize</b> : <i>base</i> commune + <i>overlays</i> par environnement (namespace, labels, patches). <code>oc kustomize</code> / <code>oc apply -k</code> / <code>oc delete -k</code>.',
+            'Les générateurs Kustomize ajoutent un hash → rolling update automatique quand le contenu change.',
+          ],
+        },
+      ],
+    },
+  ],
+
+  /* ==================================================================== */
+  commands: [
+    {
+      id: 'oc-create-deployment', cmd: 'oc create deployment', cat: 'Création',
+      summary: 'Créer un Deployment de façon impérative (ou générer son YAML).',
+      why: 'Rapide pour tester, et surtout pour générer un manifeste de départ avec --dry-run=client -o yaml.',
+      syntax: 'oc create deployment <nom> --image <image> [--port N] [--replicas N] [-o yaml --dry-run=client]',
+      options: [['--image', 'Image du conteneur (obligatoire)'], ['--port', 'containerPort exposé'], ['--replicas', 'Nombre de répliques'], ['--dry-run=client', 'Ne rien créer, juste afficher'], ['-o yaml|json', 'Format de sortie'], ['--save-config', 'Ajouter l’annotation last-applied-configuration']],
+      examples: [['oc create deployment db-pod --port 3306 --image registry.redhat.io/rhel10/mariadb-118', 'Création directe'], ['oc create deployment hello --image quay.io/redhattraining/hello-world-nginx:v1.0 --dry-run=client -o yaml > deploy.yaml', 'Générer un manifeste']],
+      exam: 'Le combo <code>--dry-run=client -o yaml &gt; fichier.yaml</code> te fait gagner énormément de temps.',
+    },
+    {
+      id: 'oc-set-env', cmd: 'oc set env', cat: 'Modification',
+      summary: "Ajouter/modifier/supprimer des variables d'environnement d'un workload.",
+      why: 'Correction impérative rapide d’un Deployment (déclenche un nouveau rollout).',
+      syntax: 'oc set env deployment/<nom> KEY=VALUE ... | KEY- | --from=secret/<nom>',
+      options: [['KEY=VALUE', 'Définir une variable'], ['KEY-', 'Supprimer la variable'], ['--from=secret/x | configmap/x', 'Importer toutes les clés'], ['--list', 'Lister les variables']],
+      examples: [["oc set env deployment/db-pod MYSQL_USER='user1' MYSQL_PASSWORD='mypa55w0rd' MYSQL_DATABASE='items'", ''], ['oc set env deployment/db-pod --list', '']],
+    },
+    {
+      id: 'oc-explain', cmd: 'oc explain', cat: 'Aide',
+      summary: "Documenter n'importe quel champ d'une ressource.",
+      why: 'Doc de l’API directement dans le terminal : indispensable pour écrire un manifeste sans Internet.',
+      syntax: 'oc explain <ressource>[.champ.sous-champ] [--recursive]',
+      options: [['--recursive', 'Afficher tous les sous-champs'], ['--api-version', 'Choisir une version d’API']],
+      examples: [['oc explain deployment.spec.template.spec', 'Champs du pod dans un Deployment'], ['oc explain route.spec --recursive', 'Arborescence complète']],
+      exam: 'À l’examen, <code>oc explain</code> + <code>--dry-run=client -o yaml</code> remplacent la plupart des recherches dans la doc.',
+    },
+    {
+      id: 'oc-create-f', cmd: 'oc create -f', cat: 'Création',
+      summary: 'Créer les ressources décrites dans un fichier, un répertoire ou une URL.',
+      why: 'Création à partir de manifestes, mais de façon impérative : échoue si la ressource existe.',
+      syntax: 'oc create -f <fichier|répertoire|URL> [-R] [--save-config]',
+      options: [['-f', 'Fichier, répertoire, URL ou - (stdin)'], ['-R, --recursive=true', 'Parcourir les sous-répertoires'], ['--save-config', 'Enregistrer last-applied-configuration pour un futur oc apply'], ['-n', 'Namespace cible']],
+      examples: [['oc create -R -f ~/my-app', 'Tous les YAML du répertoire et sous-répertoires'], ['oc create -f https://example.com/example-apps/deployment.yaml', 'Depuis une URL']],
+      pitfalls: 'Erreur <code>AlreadyExists</code> si la ressource existe déjà → utilise <code>oc apply</code> pour mettre à jour.',
+    },
+    {
+      id: 'oc-apply', cmd: 'oc apply -f', cat: 'Déclaratif',
+      summary: 'Créer ou mettre à jour des ressources à partir de manifestes (déclaratif).',
+      why: 'La commande centrale du déclaratif : aligne le cluster sur le manifeste via une fusion à 3 sources (fichier, live, last-applied).',
+      syntax: 'oc apply -f <fichier|répertoire|-> [--dry-run=server] [--validate=true]',
+      options: [['-f', 'Fichier, répertoire, URL ou - (stdin)'], ['-R', 'Récursif'], ['-k <dir>', 'Utiliser Kustomize (voir oc apply -k)'], ['--dry-run=server', 'Valider côté serveur sans persister'], ['--dry-run=client', 'Afficher sans envoyer'], ['--validate=true', 'Valider contre le schéma']],
+      examples: [['oc apply -f .', 'Appliquer tous les manifestes du répertoire courant'], ['oc apply -f deploy.yaml --dry-run=server --validate=true', 'Valider avant'], ['oc process my-tpl | oc apply -f -', 'Appliquer la sortie d’une autre commande']],
+      exam: 'Sortie : <code>created</code> / <code>configured</code> / <code>unchanged</code> pour chaque ressource.',
+    },
+    {
+      id: 'oc-diff', cmd: 'oc diff -f', cat: 'Déclaratif',
+      summary: 'Prévisualiser ce qu’un manifeste changerait sur les ressources live.',
+      why: 'Montre seulement les différences significatives (pas le bruit des champs ajoutés par les contrôleurs). Masque les valeurs des secrets.',
+      syntax: 'oc diff -f <fichier|répertoire|-> | oc diff -k <dir>',
+      options: [['-f', 'Manifeste à comparer'], ['-k', 'Répertoire Kustomize'], ['-R', 'Récursif']],
+      examples: [['oc diff -f .', 'Avant un oc apply -f .'], ['oc process my-tpl --param-file p2.env | oc diff -f -', 'Comparer un nouveau jeu de paramètres']],
+    },
+    {
+      id: 'oc-rollout-restart', cmd: 'oc rollout restart', cat: 'Déploiement',
+      summary: 'Recréer progressivement les pods d’un Deployment.',
+      why: 'Les pods ne relisent ConfigMaps/Secrets qu’au démarrage : à utiliser après une modification de config qui n’a pas touché le Deployment.',
+      syntax: 'oc rollout restart deployment/<nom>',
+      options: [['oc rollout status deployment/x', 'Suivre l’avancement'], ['oc rollout history deployment/x', 'Historique des révisions'], ['oc rollout undo deployment/x', 'Revenir à la révision précédente']],
+      examples: [['oc rollout restart deployment/database', '']],
+    },
+    {
+      id: 'oc-patch', cmd: 'oc patch', cat: 'Modification',
+      summary: 'Modifier/ajouter des champs d’une ressource existante avec un extrait JSON/YAML.',
+      why: 'Modification ciblée et reproductible (scriptable), sans éditer tout le manifeste.',
+      syntax: "oc patch <type> <nom> -p '<json|yaml>' | --patch-file <fichier> [--type strategic|merge|json]",
+      options: [['-p, --patch', 'Patch en ligne'], ['--patch-file', 'Patch depuis un fichier'], ['--type', 'strategic (défaut), merge ou json']],
+      examples: [['oc patch deployment hello -p \'{"spec":{"replicas":3}}\'', 'Changer le nombre de répliques'], ['oc patch deployment hello --patch-file ~/volume-mount.yaml', 'Depuis un fichier']],
+      pitfalls: 'Guillemets simples autour du JSON. Les listes (containers, volumes) sont fusionnées par <code>name</code>.',
+    },
+    {
+      id: 'oc-get', cmd: 'oc get', cat: 'Consultation',
+      summary: 'Lister / afficher des ressources.',
+      why: 'La commande la plus utilisée. Avec -o yaml/jsonpath tu extrais exactement l’info voulue.',
+      syntax: 'oc get <type>[,<type>] [nom] [-o yaml|json|wide|name|jsonpath=...] [-l clé=valeur] [-n ns | -A]',
+      options: [['-o yaml / json', 'Manifeste complet'], ['-o jsonpath=\'{...}\'', 'Extraire un champ précis'], ['-o wide', 'Colonnes supplémentaires'], ['-l app=x', 'Filtrer par label'], ['-n ns / -A', 'Autre namespace / tous'], ['oc get all', 'Pods, services, deployments, replicasets, routes…']],
+      examples: [['oc get deployments,pods', ''], ['oc get routes -l app=exoplanets', ''], ["oc get deployment exoplanets -o jsonpath='{.spec.template.spec.containers[0].envFrom}'", 'Voir les ConfigMaps/Secrets référencés']],
+    },
+    {
+      id: 'oc-extract', cmd: 'oc extract', cat: 'Consultation',
+      summary: 'Extraire (et décoder) le contenu d’un Secret ou d’une ConfigMap.',
+      why: 'Décode le base64 pour toi : idéal pour vérifier la valeur d’un secret.',
+      syntax: 'oc extract secret/<nom> | configmap/<nom> [--to <dir>|-] [--keys k1,k2] [--confirm]',
+      options: [['--to -', 'Afficher sur la sortie standard'], ['--to <dir>', 'Un fichier par clé dans le répertoire'], ['--keys', 'Seulement certaines clés'], ['--confirm', 'Écraser les fichiers existants']],
+      examples: [['oc extract secret/db-secrets-55cbgc8c6m --to -', '']],
+    },
+    {
+      id: 'oc-kustomize', cmd: 'oc kustomize', cat: 'Kustomize',
+      summary: 'Générer et afficher les manifestes finaux d’un répertoire Kustomize.',
+      why: 'Vérifier le résultat (noms, namespace, labels, hash, patches) avant d’appliquer.',
+      syntax: 'oc kustomize <répertoire>',
+      options: [],
+      examples: [['oc kustomize overlays/production', ''], ['oc kustomize . | less', '']],
+    },
+    {
+      id: 'oc-apply-k', cmd: 'oc apply -k', cat: 'Kustomize',
+      summary: 'Appliquer un répertoire Kustomize (base ou overlay).',
+      why: 'Génère les manifestes avec Kustomize puis les applique comme oc apply -f.',
+      syntax: 'oc apply -k <répertoire> [--dry-run=server]',
+      options: [['--dry-run=server', 'Valider contre le cluster sans créer']],
+      examples: [['oc apply -k base', ''], ['oc apply -k overlays/production', '']],
+      pitfalls: '<code>-k</code> attend un <b>répertoire</b> contenant un kustomization.yaml, pas un fichier.',
+    },
+    {
+      id: 'oc-delete-k', cmd: 'oc delete -k / -f', cat: 'Kustomize',
+      summary: 'Supprimer les ressources décrites par un répertoire Kustomize ou des manifestes.',
+      why: 'Nettoyage symétrique de ce qui a été appliqué.',
+      syntax: 'oc delete -k <répertoire> | oc delete -f <fichier|répertoire>',
+      options: [],
+      examples: [['oc delete -k overlays/production', ''], ['oc delete -f .', '']],
+    },
+  ],
+
+  /* ==================================================================== */
+  quiz: [
+    { type: 'mcq', q: 'Pourquoi préfère-t-on les manifestes déclaratifs en production ?', choices: ['Ils donnent de meilleurs messages d’erreur', 'Ils sont reproductibles, versionnables et compatibles GitOps', 'Ils sont plus rapides à taper', 'Ils évitent d’avoir besoin de droits'], answer: 1, explain: 'Les messages d’erreur sont au contraire souvent plus clairs en impératif.' },
+    { type: 'mcq', q: 'Quelle est la différence entre --dry-run=client et --dry-run=server ?', choices: ['Aucune', 'client valide contre le cluster, server affiche seulement', 'client affiche l’objet sans contacter le serveur ; server fait valider la requête par le serveur sans la persister', 'server crée la ressource puis la supprime'], answer: 2, explain: 'Un YAML syntaxiquement valide peut être refusé par le cluster : seul --dry-run=server le détecte.' },
+    { type: 'cmd', q: 'Génère (sans rien créer) le YAML d’un Deployment nommé web utilisant l’image quay.io/redhattraining/hello-world-nginx:v1.0.', answers: ['oc create deployment web --image quay.io/redhattraining/hello-world-nginx:v1.0 --dry-run=client -o yaml'], match: ['^oc create deployment web (?=.*--image[ =]quay\\.io/redhattraining/hello-world-nginx:v1\\.0)(?=.*--dry-run=client)(?=.*-o ?yaml).*$'], explain: '--dry-run=client + -o yaml : la base de tout manifeste.' },
+    { type: 'mcq', q: 'Que fait oc create -f sur une ressource qui existe déjà ?', choices: ['Elle la met à jour', 'Elle renvoie une erreur AlreadyExists', 'Elle la supprime puis la recrée', 'Rien, silencieusement'], answer: 1, explain: 'oc create est impératif. Utilise oc apply pour mettre à jour.' },
+    { type: 'mcq', q: 'Quelles sont les 3 sources comparées par oc apply ?', choices: ['Le manifeste, la config live, l’annotation last-applied-configuration', 'Le manifeste, Git, l’etcd', 'Le manifeste, le template, le param-file', 'La config live, les events, les logs'], answer: 0, explain: 'Un champ présent dans last-applied mais retiré du manifeste est supprimé du live.' },
+    { type: 'mcq', q: 'Tu modifies UNIQUEMENT la valeur d’un Secret dans ton manifeste puis tu fais oc apply. Que se passe-t-il pour les pods qui l’utilisent ?', choices: ['Ils sont recréés automatiquement', 'Ils gardent l’ancienne valeur jusqu’à leur redémarrage', 'Ils voient la nouvelle valeur immédiatement dans leurs variables d’environnement', 'Ils passent en erreur immédiatement'], answer: 1, explain: 'Les pods lisent la config au démarrage. Il faut oc rollout restart deployment/x.' },
+    { type: 'cmd', q: 'Force le redémarrage des pods du Deployment database.', answers: ['oc rollout restart deployment/database', 'oc rollout restart deployment database'], match: ['^oc rollout restart (deployment|deploy|deployments)[/ ]database$'], explain: '' },
+    { type: 'cmd', q: 'Valide le fichier app.yaml contre le cluster (côté serveur) sans rien créer.', answers: ['oc apply -f app.yaml --dry-run=server'], match: ['^oc (apply|create) (?=.*-f ?app\\.yaml)(?=.*--dry-run=server).*$'], explain: 'Tu peux ajouter --validate=true.' },
+    { type: 'cmd', q: 'Prévisualise les changements que provoqueraient tous les manifestes du répertoire courant.', answers: ['oc diff -f .'], match: ['^oc diff (-R )?-f \\.(/)?( -R)?$'], explain: '' },
+    { type: 'mcq', q: 'Quelle option de oc create ajoute l’annotation utilisée par un futur oc apply ?', choices: ['--record', '--save-config', '--validate', '--annotate'], answer: 1, explain: 'kubectl.kubernetes.io/last-applied-configuration' },
+    { type: 'mcq', q: 'Avec oc patch, que se passe-t-il si le volume nommé dans le patch n’existe pas encore ?', choices: ['Erreur', 'Il est créé', 'Tous les volumes sont remplacés', 'Le patch est ignoré'], answer: 1, explain: 'Fusion par nom : modifié s’il existe, ajouté sinon.' },
+    { type: 'cmd', q: 'Mets le Deployment hello à 3 répliques avec oc patch (patch JSON en ligne).', answers: ['oc patch deployment hello -p \'{"spec":{"replicas":3}}\''], match: ['^oc patch (deployment|deploy)[/ ]hello (-p|--patch) \'\\{ ?"spec" ?: ?\\{ ?"replicas" ?: ?3 ?\\} ?\\}\'$'], explain: '' },
+    { type: 'mcq', q: 'Quel fichier doit contenir un répertoire pour être utilisé par Kustomize ?', choices: ['Chart.yaml', 'kustomize.yml', 'kustomization.yaml', 'values.yaml'], answer: 2, explain: 'Chart.yaml/values.yaml sont pour Helm.' },
+    { type: 'cmd', q: 'Affiche les manifestes générés par l’overlay overlays/production sans les appliquer.', answers: ['oc kustomize overlays/production'], match: ['^(oc|kubectl) kustomize (\\./)?overlays/production/?$'], explain: '' },
+    { type: 'cmd', q: 'Déploie l’overlay overlays/production.', answers: ['oc apply -k overlays/production'], match: ['^oc apply -k (\\./)?overlays/production/?$'], explain: '' },
+    { type: 'mcq', q: 'Par quoi remplacer le champ obsolète commonLabels ?', choices: ['labels avec la sous-clé pairs', 'metadata.labels', 'commonAnnotations', 'selectorLabels'], answer: 0, explain: 'labels:\n- pairs:\n    env: test' },
+    { type: 'mcq', q: 'Quel est l’intérêt principal du suffixe de hash ajouté par configMapGenerator ?', choices: ['Sécuriser le contenu', 'Éviter les conflits de noms entre projets', 'Changer le nom quand le contenu change, ce qui déclenche un rolling update', 'Compresser les données'], answer: 2, explain: 'Plus besoin de oc rollout restart.' },
+    { type: 'mcq', q: 'Dans un secretGenerator, une entrée files: [password.txt] produit…', choices: ['Une clé par ligne du fichier', 'Une clé password.txt contenant tout le fichier', 'Une clé password', 'Un volume'], answer: 1, explain: 'files → clé = nom du fichier. envs → une clé par ligne.' },
+    { type: 'mcq', q: 'Pourquoi désactiver le hash (disableNameSuffixHash) pour le secret htpasswd ?', choices: ['Parce que l’opérateur OAuth surveille le secret et applique lui-même les changements, le nom doit rester fixe', 'Pour des raisons de performance', 'Parce que le hash est interdit dans openshift-config', 'Ce n’est jamais recommandé'], answer: 0, explain: '' },
+    { type: 'mcq', q: 'Dans un patch, à quoi sert options.allowNameChange: true ?', choices: ['Autoriser le patch à renommer la ressource cible', 'Autoriser plusieurs targets', 'Changer le namespace', 'Ajouter un préfixe'], answer: 0, explain: 'Ex. frontend → frontend-prod via patch.yaml.' },
+    { type: 'mcq', q: 'Quelle commande affiche la valeur décodée du secret db-secrets ?', choices: ['oc get secret db-secrets', 'oc describe secret db-secrets', 'oc extract secret/db-secrets --to -', 'oc logs secret/db-secrets'], answer: 2, explain: 'describe n’affiche que la taille des valeurs.' },
+  ],
+
+  flashcards: [
+    ['Annotation utilisée par oc apply', 'kubectl.kubernetes.io/last-applied-configuration'],
+    ['Séparateur de plusieurs manifestes dans un fichier', '<code>---</code>'],
+    ['Patch JSON : 3 clés', 'op, path, value'],
+    ['Champs Kustomize appliqués à toutes les ressources', 'namespace, namePrefix, nameSuffix, labels, commonAnnotations'],
+    ['Anciennes clés de patch Kustomize (obsolètes en v5)', 'patchesJson6902 et patchesStrategicMerge → remplacées par patches'],
+    ['3 sources pour un générateur', 'literals, files, envs'],
+  ],
+
+  /* ==================================================================== */
+  missions: [
+    {
+      id: 'm-declarative-manifests',
+      title: 'Mission 1 : Manifestes et mises à jour',
+      intro: 'Reproduis l’exercice guidé « declarative-manifests » : déploie l’application exoplanets, mets-la à jour avec Git, et répare le piège du secret.',
+      steps: [
+        { text: 'Connecte-toi en tant que <b>developer</b> (mot de passe developer) sur https://api.lab.example.com:6443.', hint: 'oc login -u developer -p developer https://api.lab.example.com:6443', check: (s) => s.user === 'developer' },
+        { text: 'Crée le projet <b>declarative-manifests</b>.', hint: 'oc new-project declarative-manifests', check: (s) => s.hasProject('declarative-manifests') && s.project === 'declarative-manifests' },
+        { text: 'Va dans <code>~/DO280/labs/declarative-manifests</code> et applique tous les manifestes du répertoire.', hint: 'cd ~/DO280/labs/declarative-manifests  puis  oc apply -f .', check: (s) => !!s.get('declarative-manifests', 'Deployment', 'exoplanets') },
+        { text: 'Passe sur la branche Git <b>v1.1.1</b> et regarde ce qui changerait avec <code>oc diff</code>.', hint: 'git checkout v1.1.1  puis  oc diff -f .', check: (s) => s.repoVersion('declarative-manifests') === 'v1.1.1' && s.ran(/^oc diff/) },
+        { text: 'Applique la nouvelle version, puis regarde l’état des pods.', hint: 'oc apply -f .  puis  oc get pods', check: (s) => { const d = s.get('declarative-manifests', 'Deployment', 'exoplanets'); return d && /v1\.1\.1/.test(JSON.stringify(d)) && s.ran(/^oc get (pods|po|all|deployments?,pods)/); } },
+        { text: 'Le pod exoplanets est en <b>CrashLoopBackOff</b> : le pod database utilise encore l’ancien secret. Répare.', hint: 'oc rollout restart deployment/database', check: (s) => s.podsHealthy('declarative-manifests') && s.ran(/^oc rollout restart/) },
+      ],
+    },
+    {
+      id: 'm-kustomize',
+      title: 'Mission 2 : Kustomize base et overlay',
+      intro: 'Reproduis le lab « declarative-review » : base + overlay de production avec plus de répliques.',
+      steps: [
+        { text: 'Connecte-toi en tant que <b>developer</b>.', hint: 'oc login -u developer -p developer https://api.lab.example.com:6443', check: (s) => s.user === 'developer' },
+        { text: 'Crée le projet <b>declarative-review</b>.', hint: 'oc new-project declarative-review', check: (s) => s.hasProject('declarative-review') },
+        { text: 'Dans <code>~/DO280/labs/declarative-review</code>, affiche le résultat de la base avec Kustomize (sans appliquer).', hint: 'cd ~/DO280/labs/declarative-review  puis  oc kustomize base', check: (s) => s.ran(/^oc kustomize (\.\/)?base/) },
+        { text: 'Déploie la <b>base</b> dans declarative-review.', hint: 'oc apply -k base', check: (s) => !!s.get('declarative-review', 'Deployment', 'exoplanets') },
+        { text: 'Crée le projet <b>declarative-review-production</b> et déploies-y l’overlay <b>production</b>.', hint: 'oc new-project declarative-review-production  puis  oc apply -k overlays/production', check: (s) => { const d = s.get('declarative-review-production', 'Deployment', 'exoplanets'); return d && d.spec.replicas >= 2; } },
+        { text: 'Vérifie que l’overlay a bien produit plusieurs répliques d’exoplanets.', hint: 'oc get deployments  ou  oc get pods', check: (s) => s.ran(/^oc get (deploy|deployment|deployments|pods|po|all)/) && s.project === 'declarative-review-production' },
+      ],
+    },
+  ],
+});

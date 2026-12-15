@@ -1,0 +1,180 @@
+/* Chapitre 0 : Introduction & environnement d'atelier (préface du cours DO280) */
+EX280.addChapter({
+  id: 'ch00',
+  num: 0,
+  title: 'Introduction & environnement de labo',
+  short: 'Intro & labo',
+  goal: "Comprendre ce que couvre DO280/EX280, la topologie du labo et l'utilisation de la commande lab.",
+  status: 'complete',
+  sections: [
+    {
+      id: 'objectifs',
+      title: 'DO280 et EX280 : de quoi on parle',
+      blocks: [
+        { t: 'p', h: "<b>DO280</b> (<i>Red Hat OpenShift Administration II: Configuring a Production Cluster</i>) prépare les administrateurs à gérer au quotidien un cluster OpenShift qui héberge des applications d'équipes internes et d'éditeurs externes. Avec <b>DO180</b>, il prépare à l'examen <b>EX280</b> (Red Hat Certified OpenShift Administrator)." },
+        { t: 'p', h: "Le cours est basé sur <b>OpenShift Container Platform 4.22</b>, mais les compétences s'appliquent aussi à ROSA (AWS) et ARO (Azure)." },
+        { t: 'h', h: 'Les grands objectifs du cours' },
+        {
+          t: 'list',
+          items: [
+            'Déployer des applications de façon <b>déclarative</b> : manifestes Kubernetes, <b>templates</b> OpenShift, <b>charts Helm</b> et <b>Kustomize</b>.',
+            'Configurer et gérer le cluster pour garder sécurité et fiabilité avec plusieurs équipes (multitenancy).',
+            "Configurer l'<b>authentification</b>, les <b>autorisations</b> (RBAC) et les <b>quotas</b> de ressources.",
+            'Protéger le trafic réseau avec les <b>NetworkPolicies</b> et TLS (HTTPS).',
+            "Exposer des applications avec d'autres protocoles que HTTP/TLS et attacher des applications à plusieurs réseaux (multihomed).",
+            'Gérer les <b>mises à jour du cluster</b> et des <b>opérateurs</b>.',
+          ],
+        },
+        {
+          t: 'callout', kind: 'exam', title: "Pour l'examen",
+          h: "EX280 est un examen <b>100 % pratique</b> : tu dois réaliser des tâches sur un vrai cluster. Ce qui compte, c'est d'être rapide et précis avec <code>oc</code>. Entraîne-toi à taper les commandes dans le terminal de ce site, puis sur le labo.",
+        },
+      ],
+    },
+    {
+      id: 'labo',
+      title: "L'environnement d'atelier",
+      blocks: [
+        { t: 'p', h: "Toutes les machines sont dans le domaine DNS <code>lab.example.com</code>. Tu travailles depuis <b>workstation</b>. Le cluster est un OpenShift 4.22 <b>single-node</b> (un seul nœud qui fait control plane + compute), installé en bare-metal UPI." },
+        {
+          t: 'diagram',
+          caption: 'Topologie du labo DO280',
+          svg: () =>
+            D.svg(760, 300, [
+              D.group(20, 15, 720, 80, 'Réseau étudiant', 'muted'),
+              D.box(300, 40, 160, 44, 'workstation', 'accent', '172.25.250.9'),
+              D.arrow(380, 84, 380, 128),
+              D.group(20, 120, 720, 110, 'Réseau serveurs (172.25.250.0/24)', 'muted'),
+              D.box(35, 150, 125, 60, 'master01', 'ok', 'cluster SNO .140'),
+              D.box(172, 150, 125, 60, 'registry', '', 'Quay + GitLab .150'),
+              D.box(309, 150, 125, 60, 'idm', '', 'LDAP .50'),
+              D.box(446, 150, 125, 60, 'utility', '', 'DHCP, NFS .220'),
+              D.box(583, 150, 140, 60, 'classroom', 'warn', 'routeur .254.254'),
+              D.arrow(653, 210, 653, 262),
+              D.text(653, 285, 'Réseau externe'),
+            ], 'Topologie du labo'),
+        },
+        {
+          t: 'table',
+          head: ['Machine', 'Rôle'],
+          rows: [
+            ['<code>workstation</code>', "Poste graphique de l'étudiant, d'où tu lances <code>oc</code> et <code>lab</code>."],
+            ['<code>master01</code>', 'Le cluster OpenShift single-node (control plane + compute).'],
+            ['<code>registry</code>', 'Registre privé Red Hat Quay (<code>registry.lab.example.com:8443</code>) + GitLab (<code>git.lab.example.com</code>).'],
+            ['<code>idm</code>', "Serveur LDAP pour l'authentification et les autorisations du cluster."],
+            ['<code>utility</code>', 'Services de support : DHCP, NFS, routage vers le réseau du cluster.'],
+            ['<code>classroom</code>', 'Héberge le matériel de cours et route vers le réseau externe. S’il est éteint, rien ne marche.'],
+          ],
+        },
+        {
+          t: 'table',
+          head: ['Accès', 'Valeur'],
+          rows: [
+            ['Console web', '<code>https://console-openshift-console.apps.lab.example.com</code>'],
+            ['API', '<code>https://api.lab.example.com:6443</code>'],
+            ['Utilisateur standard', '<code>developer</code> / <code>developer</code>'],
+            ['Administrateur cluster', '<code>admin</code> / <code>redhatocp</code>'],
+            ['Comptes Linux', '<code>student</code> / <code>student</code>, root / <code>redhat</code>'],
+          ],
+        },
+        { t: 'code', code: 'oc login -u developer -p developer https://api.lab.example.com:6443', try: true },
+        {
+          t: 'callout', kind: 'info', title: 'Registre privé',
+          h: "Le labo n'a pas besoin d'Internet : les images publiques (quay.io, registry.redhat.io, docker.io…) sont recopiées dans le registre du labo. Par exemple <code>quay.io/redhattraining/exoplanets</code> devient <code>registry.lab.example.com:8443/redhattraining/exoplanets</code>.",
+        },
+      ],
+    },
+    {
+      id: 'lab-cmd',
+      title: 'La commande lab',
+      blocks: [
+        { t: 'p', h: 'Chaque activité pratique se prépare et se nettoie avec la commande <code>lab</code> :' },
+        { t: 'code', code: 'lab <action> <exercice>\n\nlab start  declarative-manifests   # prépare l’environnement\nlab grade  declarative-review      # note ton travail (labs de fin de chapitre)\nlab finish declarative-manifests   # nettoie\nlab status                         # état des activités' },
+        {
+          t: 'table',
+          head: ['Action', 'Rôle'],
+          rows: [
+            ['<code>start</code>', "Vérifie les prérequis, crée les ressources et copie les fichiers dans <code>~/DO280/labs/&lt;exercice&gt;</code>."],
+            ['<code>grade</code>', 'Uniquement pour les labs de fin de chapitre et la révision finale : affiche PASS/FAIL par critère.'],
+            ['<code>finish</code>', "Nettoie les ressources (dont le projet OpenShift de l'exercice)."],
+          ],
+        },
+        {
+          t: 'list',
+          items: [
+            'Un seul exercice actif à la fois : termine (<code>finish</code>) avant d’en démarrer un autre.',
+            'Tab-complétion : <code>lab start</code> + <kbd>Tab</kbd><kbd>Tab</kbd> liste les exercices.',
+            'Logs en cas d’erreur : <code>/tmp/log/labs/&lt;exercice&gt;</code>. Ne touche pas à <code>~/.grading/config.yaml</code>.',
+            'Juste après la création du labo, le cluster peut mettre <b>~15 min</b> à être prêt. Si <code>lab start</code> échoue : <code>lab finish</code>, attendre, relancer.',
+            'La suppression d’un projet peut prendre <b>jusqu’à 10 min</b> avant de pouvoir relancer le même exercice.',
+          ],
+        },
+        {
+          t: 'table',
+          head: ["Type d'activité", 'Description'],
+          rows: [
+            ['Exercice guidé', 'Pas à pas, après chaque section de cours.'],
+            ['Quiz', 'Vérification des connaissances.'],
+            ['Lab de fin de chapitre', 'Étapes de haut niveau, noté avec <code>lab grade</code>, solution fournie.'],
+            ['Révision complète', 'Fin de cours : un cahier des charges sans les étapes. Très proche de l’esprit de l’examen.'],
+          ],
+        },
+      ],
+    },
+  ],
+  commands: [
+    {
+      id: 'oc-login', cmd: 'oc login', cat: 'Connexion',
+      summary: "Se connecter à l'API d'un cluster OpenShift.",
+      why: 'Première commande de toute session : elle crée/complète ton kubeconfig (~/.kube/config) avec le serveur, l’utilisateur et le jeton.',
+      syntax: 'oc login -u <user> -p <password> <url-api>',
+      options: [['-u, --username', 'Nom d’utilisateur'], ['-p, --password', 'Mot de passe'], ['--token', 'Se connecter avec un jeton plutôt qu’un mot de passe'], ['--insecure-skip-tls-verify', 'Ignorer la vérification du certificat (labo uniquement)']],
+      examples: [['oc login -u developer -p developer https://api.lab.example.com:6443', 'Connexion en tant que developer'], ['oc login -u admin -p redhatocp https://api.lab.example.com:6443', 'Connexion en tant qu’administrateur du cluster']],
+      exam: 'Vérifie toujours qui tu es avec <code>oc whoami</code> avant une tâche qui demande des droits admin.',
+    },
+    {
+      id: 'oc-whoami', cmd: 'oc whoami', cat: 'Connexion',
+      summary: "Afficher l'utilisateur connecté.",
+      why: 'Évite de faire une tâche avec le mauvais compte.',
+      syntax: 'oc whoami [--show-server | --show-console | -t]',
+      options: [['--show-server', 'URL de l’API'], ['--show-console', 'URL de la console web'], ['-t, --show-token', 'Afficher le jeton courant']],
+      examples: [['oc whoami', 'Nom de l’utilisateur'], ['oc whoami --show-console', 'URL de la console']],
+    },
+    {
+      id: 'oc-new-project', cmd: 'oc new-project', cat: 'Projets',
+      summary: 'Créer un projet (namespace) et basculer dessus.',
+      why: 'Un projet OpenShift = un namespace Kubernetes + des métadonnées. Chaque exercice travaille dans son propre projet.',
+      syntax: 'oc new-project <nom> [--description=...] [--display-name=...]',
+      options: [['--description', 'Description du projet'], ['--display-name', 'Nom affiché dans la console']],
+      examples: [['oc new-project declarative-manifests', 'Crée le projet et le rend courant']],
+    },
+    {
+      id: 'oc-project', cmd: 'oc project', cat: 'Projets',
+      summary: 'Afficher ou changer le projet courant.',
+      why: 'Toutes les commandes sans <code>-n</code> s’exécutent dans le projet courant.',
+      syntax: 'oc project [nom]',
+      options: [['-q, --short', 'Afficher seulement le nom']],
+      examples: [['oc project', 'Projet courant'], ['oc project declarative-review', 'Basculer de projet'], ['oc projects', 'Lister tous tes projets']],
+    },
+    {
+      id: 'lab', cmd: 'lab', cat: 'Labo',
+      summary: 'Préparer, noter et nettoyer un exercice du cours (labo uniquement).',
+      why: "Spécifique à l'environnement de formation Red Hat, n'existe pas à l'examen.",
+      syntax: 'lab start|grade|finish <exercice>   |   lab status',
+      options: [['start', 'Préparer'], ['grade', 'Noter (labs de fin de chapitre)'], ['finish', 'Nettoyer'], ['status', 'État des activités']],
+      examples: [['lab start declarative-manifests', ''], ['lab finish declarative-manifests', '']],
+    },
+  ],
+  quiz: [
+    { type: 'mcq', q: 'Quelle machine héberge le cluster OpenShift dans le labo DO280 ?', choices: ['workstation', 'master01', 'utility', 'registry'], answer: 1, explain: 'master01 est un cluster single-node : il fait à la fois control plane et compute.' },
+    { type: 'mcq', q: 'Quelle action de la commande lab note ton travail ?', choices: ['start', 'check', 'grade', 'finish'], answer: 2, explain: '<code>lab grade</code> affiche PASS/FAIL par critère, seulement pour les labs de fin de chapitre et la révision complète.' },
+    { type: 'cmd', q: "Connecte-toi au cluster du labo en tant qu'utilisateur developer (mot de passe developer).", answers: ['oc login -u developer -p developer https://api.lab.example.com:6443'], match: ['^oc login (?=.*-u ?developer)(?=.*-p ?developer)(?=.*https://api\\.lab\\.example\\.com:6443).*$'], explain: "L'API est sur le port 6443." },
+    { type: 'mcq', q: 'Quel est le mot de passe du compte admin du cluster ?', choices: ['redhat', 'admin', 'redhatocp', 'student'], answer: 2, explain: '<code>admin</code> / <code>redhatocp</code>. <code>redhat</code> est le mot de passe root des machines Linux.' },
+    { type: 'mcq', q: 'lab start échoue juste après la création du labo. Que faire ?', choices: ['Réinstaller le cluster', 'lab finish, attendre quelques minutes, relancer lab start', 'Modifier ~/.grading/config.yaml', 'Redémarrer workstation'], answer: 1, explain: 'Le cluster peut mettre jusqu’à 15 minutes à devenir disponible.' },
+  ],
+  flashcards: [
+    ['URL de l’API du labo', 'https://api.lab.example.com:6443'],
+    ['Répertoire de travail du cours', '/home/student/DO280 (fichiers copiés dans ~/DO280/labs/&lt;exercice&gt;)'],
+    ['Logs de la commande lab', '/tmp/log/labs/&lt;exercice&gt;'],
+  ],
+});
