@@ -67,3 +67,9 @@ content/
 ```
 
 > Notes personnelles de révision. Le simulateur imite le comportement des commandes vues en cours ; il ne remplace pas la pratique sur un vrai cluster.
+
+## Schémas animés, pas à pas Python, connexion
+
+- **Schéma en direct** (Docker et OpenShift) : panneau `👁` au-dessus du terminal (`assets/visual.js`). Il redessine conteneurs, réseaux, ports, volumes (Docker) ou projets, routes, services, déploiements et pods (OpenShift) après chaque commande, avec une explication en français.
+- **Pas à pas Python** : bouton « 👁 Pas à pas » sur chaque bloc de code. Il exécute le code ligne par ligne (traceur `sys.settrace` dans Pyodide) et montre les variables, les appels de fonctions et la sortie.
+- **Connexion** (`assets/auth.js`) : écran d'entrée simple, côté navigateur. Ce n'est **pas** une vraie sécurité (le site est statique et public). La progression est stockée dans le navigateur (`localStorage`) ; le menu 👤 permet de télécharger une sauvegarde et de la restaurer sur un autre appareil.

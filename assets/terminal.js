@@ -20,6 +20,8 @@
       this.input = this.el.querySelector('input');
       this.promptEl = this.el.querySelector('.prompt');
       this.panel = this.el.querySelector('.mission-panel');
+      this.viz = window.EX280Visual ? EX280Visual.create(this.sim) : null;
+      if (this.viz) { this.el.insertBefore(this.viz.el, this.panel); this.toggleViz(localStorage.getItem('ex280.viz') !== '0' && window.innerWidth > 900, true); this.viz.update(); }
       this.mission = null;
       try { this.mission = JSON.parse(localStorage.getItem(this.K.mission) || 'null'); } catch (e) { /* rien */ }
       this.bind();
@@ -117,6 +119,7 @@
       if (r.clear) this.out.innerHTML = '';
       this.printOutput(r.out, r.err);
       if (r.edit) this.openEditor(r.edit);
+      if (this.viz) this.viz.update(full, r);
       this.renderPrompt();
       this.save();
       this.checkMission();
@@ -133,6 +136,7 @@
       this.out.innerHTML = '';
       this.mission = null;
       this.save();
+      if (this.viz) this.viz.reset();
       this.welcome(); this.renderPrompt(); this.renderMission();
     }
 
@@ -164,6 +168,7 @@
       this.welcome();
       this.print('<span class="dim">(environnement simulé réinitialisé pour repartir de zéro)</span>', true);
       this.renderPrompt();
+      if (this.viz) { this.viz.reset(); this.toggleViz(true); }
       this.mission = { id, step: 0, since: Date.now() };
       this.save();
       this.panel.classList.add('open');
@@ -217,6 +222,12 @@
       this.panel.querySelectorAll('[data-hint]').forEach((b) => b.addEventListener('click', () => { const h = this.panel.querySelector('#h' + b.dataset.hint); h.classList.toggle('show'); }));
     }
     togglePanel(force) { this.panel.classList.toggle('open', force); }
+    toggleViz(force, silent) {
+      if (!this.viz) return;
+      const on = this.viz.el.classList.toggle('open', force);
+      if (!silent) localStorage.setItem('ex280.viz', on ? '1' : '0');
+      this.el.classList.toggle('with-viz', on);
+    }
   }
 
   /* Pas de boîte de dialogue bloquante : double-clic de confirmation */

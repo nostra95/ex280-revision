@@ -62,6 +62,7 @@
     $$('#tracks a').forEach((a) => a.classList.toggle('active', a.dataset.track === tr));
     $('#dock-title').textContent = UI[tr].dock;
     $('#dock-missions').textContent = tr === 'python' ? '📋 Aide' : '🎯 Missions';
+    $('#dock-viz').style.display = tr === 'python' ? 'none' : '';
     $('#search').placeholder = tr === 'python' ? 'Rechercher une notion, une fonction…  ( / )' : 'Rechercher une commande, une notion…  ( / )';
     if (changed) {
       const wasOpen = document.body.classList.contains('dock-open');
@@ -147,8 +148,68 @@
   function pyCell(code, title, hint) {
     return `<div class="pycell" data-orig="${esc(code)}">${title ? `<div class="code-title">${esc(title)}</div>` : ''}
       <div class="pyedit"><pre aria-hidden="true">${highlightPy(code)}\n</pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off">${esc(code)}</textarea></div>
-      <div class="pybar"><button class="run" data-pyrun>▶ Exécuter</button><span class="muted">Ctrl+Entrée</span><span class="sp"></span>${hint ? `<span class="muted pyhint">${hint}</span>` : ''}<button data-pyreset title="Revenir au code d'origine">↺</button><button data-pyconsole title="Envoyer dans la console">&gt;_</button></div>
-      <div class="pyout"></div></div>`;
+      <div class="pybar"><button class="run" data-pyrun>▶ Exécuter</button><span class="muted">Ctrl+Entrée</span><span class="sp"></span>${hint ? `<span class="muted pyhint">${hint}</span>` : ''}<button data-pyviz title="Voir l'exécution ligne par ligne, avec les variables">👁 Pas à pas</button><button data-pyreset title="Revenir au code d'origine">↺</button><button data-pyconsole title="Envoyer dans la console">&gt;_</button></div>
+      <div class="pyviz"></div><div class="pyout"></div></div>`;
+  }
+
+  /* ===================== visualiseur pas à pas ===================== */
+  function vizValue(d) {
+    if (!d) return '';
+    if (d.k === 'seq') return `<span class="pv-seq"><span class="pv-type">${esc(d.t)}</span>${d.items.map((x, i) => `<span class="pv-cell"><span class="pv-v">${vizValue(x)}</span><span class="pv-i">${i}</span></span>`).join('')}${d.n > d.items.length ? `<span class="pv-more">… +${d.n - d.items.length}</span>` : ''}${!d.n ? '<span class="pv-more">vide</span>' : ''}</span>`;
+    if (d.k === 'map') return `<span class="pv-map"><span class="pv-type">${esc(d.t)}</span>${d.items.map(([k, v]) => `<span class="pv-kv"><span class="pv-k">${esc(k)}</span><span class="pv-v">${vizValue(v)}</span></span>`).join('')}${!d.n ? '<span class="pv-more">vide</span>' : ''}</span>`;
+    if (d.k === 'obj') return `<span class="pv-map pv-obj"><span class="pv-type">objet ${esc(d.t)}</span>${d.items.map(([k, v]) => `<span class="pv-kv"><span class="pv-k">.${esc(k)}</span><span class="pv-v">${vizValue(v)}</span></span>`).join('')}</span>`;
+    if (d.k === 'fn') return `<span class="pv-fn">${esc(d.r)}</span>`;
+    return `<span class="pv-val" title="${esc(d.t)}">${esc(d.r)}</span>`;
+  }
+  function stepTo(box, k) {
+    const data = box._trace, steps = data.steps;
+    k = Math.max(0, Math.min(steps.length - 1, k));
+    box._k = k;
+    const st = steps[k], prev = steps[k - 1];
+    const lines = box._code.split('\n');
+    const prevLine = prev && prev.ev === 'line' ? prev.line : 0;
+    $('.pv-code', box).innerHTML = lines.map((l, i) => `<div class="pv-line ${st.line === i + 1 ? 'cur ' + st.ev : ''} ${prevLine === i + 1 && st.line !== i + 1 ? 'prev' : ''}"><span class="pv-ln">${i + 1}</span><span class="pv-arrow">${st.line === i + 1 ? (st.ev === 'exception' ? '✖' : st.ev === 'return' ? '↩' : '➜') : prevLine === i + 1 ? '→' : ''}</span><span class="pv-src">${highlightPy(l) || ' '}</span></div>`).join('');
+    const prevVars = {};
+    if (prev) for (const f of prev.frames) for (const [n, v] of f.vars) prevVars[f.fn + '/' + n] = JSON.stringify(v);
+    $('.pv-frames', box).innerHTML = st.frames.map((f, fi) => `<div class="pv-frame ${fi === st.frames.length - 1 ? 'top' : ''}"><div class="pv-fname">${fi ? '📞 ' : '🏠 '}${esc(f.fn)}</div>${f.vars.map(([n, v]) => { const key = f.fn + '/' + n; const ch = prev && prevVars[key] !== JSON.stringify(v); return `<div class="pv-var ${ch ? 'chg' : ''}"><span class="pv-name">${esc(n)}</span><span class="pv-eq">=</span>${vizValue(v)}</div>`; }).join('') || '<div class="pv-none">aucune variable pour l’instant</div>'}${st.ret && fi === st.frames.length - 1 ? `<div class="pv-var chg"><span class="pv-name">↩ renvoie</span>${vizValue(st.ret)}</div>` : ''}</div>`).join('');
+    const msg = st.ev === 'end' ? (data.error ? `💥 Le programme s’est arrêté sur une erreur : <b>${esc(data.error)}</b>` : data.truncated ? '⏹ Arrêt après 300 étapes (boucle trop longue ou infinie ?).' : '🏁 Fin du programme : voici l’état final des variables.')
+      : st.ev === 'return' ? `↩ La fonction <b>${esc(st.frames[st.frames.length - 1].fn)}</b> se termine et renvoie une valeur à l’appelant.`
+      : st.ev === 'exception' ? `💥 Erreur à la ligne ${st.line} : <b>${esc(st.exc || '')}</b>`
+      : `➜ Python va exécuter la <b>ligne ${st.line}</b> : <code>${esc((lines[st.line - 1] || '').trim())}</code>${prevLine ? ` · <span class="muted">la ligne ${prevLine} vient d’être exécutée${Object.keys(prevVars).length || st.frames.some((f) => f.vars.length) ? ' (variables modifiées en jaune)' : ''}</span>` : ''}`;
+    $('.pv-msg', box).innerHTML = msg;
+    $('.pv-out', box).textContent = st.out || '';
+    $('.pv-out', box).classList.toggle('empty', !st.out);
+    $('.pv-count', box).textContent = `Étape ${k + 1} / ${steps.length}`;
+    $('.pv-range', box).value = k;
+  }
+  async function openViz(cell) {
+    const box = $('.pyviz', cell);
+    if (box.classList.contains('show') && box._trace) { box.classList.remove('show'); clearInterval(box._timer); return; }
+    const code = $('textarea', cell).value;
+    box.classList.add('show');
+    box.innerHTML = `<div class="dim" style="padding:10px">${EX280.py.ready ? 'Analyse de l’exécution…' : 'Chargement de Python… (≈10 s la première fois)'}</div>`;
+    let data;
+    try { data = await EX280.py.trace(code); } catch (e) { box.innerHTML = `<div class="py-err" style="padding:10px">${esc(e.message || e)}</div>`; return; }
+    data.steps = (data.steps || []).filter((st) => !(st.ev === 'return' && st.frames.length <= 1 && st.line));
+    if (!data.steps.length) { box.innerHTML = `<div class="py-err" style="padding:10px">${esc(data.error || 'Rien à exécuter')}</div>`; return; }
+    box._trace = data; box._code = code;
+    box.innerHTML = `<div class="pv-bar"><button data-pv="first" title="Début">⏮</button><button data-pv="prev" title="Étape précédente">◀</button><button data-pv="play" class="pv-play" title="Lecture automatique">▶ Lecture</button><button data-pv="next" title="Étape suivante">▶</button><button data-pv="last" title="Fin">⏭</button><input type="range" class="pv-range" min="0" max="${data.steps.length - 1}" value="0"><span class="pv-count"></span><span class="sp"></span><button data-pv="close" title="Fermer">✕</button></div>
+      <div class="pv-msg"></div>
+      <div class="pv-grid"><div class="pv-code"></div><div class="pv-side"><div class="pv-title">Variables en mémoire</div><div class="pv-frames"></div><div class="pv-title">Sortie (print)</div><pre class="pv-out"></pre></div></div>`;
+    $('.pv-range', box).addEventListener('input', (e) => stepTo(box, +e.target.value));
+    stepTo(box, 0);
+  }
+  function vizControl(btn) {
+    const box = btn.closest('.pyviz'), a = btn.dataset.pv;
+    if (a === 'close') { box.classList.remove('show'); clearInterval(box._timer); return; }
+    if (a === 'play') {
+      if (box._timer) { clearInterval(box._timer); box._timer = null; btn.textContent = '▶ Lecture'; return; }
+      if (box._k >= box._trace.steps.length - 1) stepTo(box, 0);
+      btn.textContent = '⏸ Pause';
+      box._timer = setInterval(() => { if (box._k >= box._trace.steps.length - 1) { clearInterval(box._timer); box._timer = null; btn.textContent = '▶ Lecture'; return; } stepTo(box, box._k + 1); }, 900);
+      return;
+    }
+    stepTo(box, { first: 0, prev: box._k - 1, next: box._k + 1, last: box._trace.steps.length - 1 }[a]);
   }
   function syncCell(ta) { const pre = ta.previousElementSibling; pre.innerHTML = highlightPy(ta.value) + '\n'; }
   async function runCell(cell) {
@@ -551,8 +612,10 @@
   function setupGlobal() {
     $('#tracks').innerHTML = EX280.tracks.map((t) => `<a href="#/${t.id}" data-track="${t.id}" title="${esc(t.name)}"><img src="${t.icon}" alt=""><span>${esc(t.short)}</span></a>`).join('');
     document.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-try],[data-copy],[data-reveal],[data-read],[data-mission],[data-reset-progress],[data-pyrun],[data-pyreset],[data-pyconsole],[data-excheck]');
+      const t = e.target.closest('[data-try],[data-copy],[data-reveal],[data-read],[data-mission],[data-reset-progress],[data-pyrun],[data-pyreset],[data-pyconsole],[data-excheck],[data-pyviz],[data-pv]');
       if (!t) return;
+      if (t.dataset.pyviz !== undefined) return openViz(t.closest('.pycell'));
+      if (t.dataset.pv) return vizControl(t);
       if (t.dataset.try !== undefined) { openDock(); T.type(t.dataset.try); EX280.toast(TR === 'python' ? 'Code prêt : appuie sur Entrée dans la console' : 'Commande prête : appuie sur Entrée dans le terminal'); }
       else if (t.dataset.copy !== undefined) {
         const pre = t.closest('.code').querySelector('pre');
@@ -598,6 +661,7 @@
     $('#btn-term').addEventListener('click', toggleDock);
     $('#dock-close').addEventListener('click', () => document.body.classList.remove('dock-open'));
     $('#dock-missions').addEventListener('click', () => T.togglePanel());
+    $('#dock-viz').addEventListener('click', () => T.toggleViz && T.toggleViz());
     $('#dock-full').addEventListener('click', () => { location.hash = L('terminal'); });
     $('#dock-clear').addEventListener('click', () => { T.out.innerHTML = ''; T.focus(); });
     $('#menu-btn').addEventListener('click', () => document.body.classList.toggle('nav-open'));

@@ -53,6 +53,97 @@ def __ex280_exercise(user_code, check_code):
         return ['fail', out.getvalue(), f"{type(e).__name__}: {e}", __ex280_figures()]
     return ['ok', out.getvalue(), '', __ex280_figures()]
 
+
+class __Ex280Stop(Exception):
+    pass
+
+def __ex280_describe(v, depth=0):
+    import types
+    t = type(v).__name__
+    try:
+        if isinstance(v, (bool, int, float, complex, type(None))):
+            return {'k': 'val', 't': t, 'r': repr(v)}
+        if isinstance(v, str):
+            return {'k': 'val', 't': 'str', 'r': repr(v if len(v) <= 60 else v[:57] + '...')}
+        if isinstance(v, (types.FunctionType, types.BuiltinFunctionType)):
+            return {'k': 'fn', 't': 'fonction', 'r': v.__name__ + '()'}
+        if isinstance(v, type):
+            return {'k': 'fn', 't': 'classe', 'r': 'class ' + v.__name__}
+        if isinstance(v, types.ModuleType):
+            return {'k': 'fn', 't': 'module', 'r': v.__name__}
+        if t == 'ndarray':
+            return {'k': 'val', 't': 'ndarray ' + str(v.shape), 'r': repr(v) if v.size <= 24 else repr(v.ravel()[:8])[:-1] + ' …])'}
+        if t in ('DataFrame', 'Series'):
+            return {'k': 'val', 't': t + ' ' + str(getattr(v, 'shape', '')), 'r': str(v.head(4)) if hasattr(v, 'head') else repr(v)[:200]}
+        if depth < 2 and isinstance(v, (list, tuple, set, frozenset)):
+            items = list(v)
+            return {'k': 'seq', 't': t, 'n': len(items), 'items': [__ex280_describe(x, depth + 1) for x in items[:12]]}
+        if depth < 2 and isinstance(v, dict):
+            items = list(v.items())
+            return {'k': 'map', 't': 'dict', 'n': len(items), 'items': [[repr(a)[:30], __ex280_describe(b, depth + 1)] for a, b in items[:12]]}
+        if depth < 2 and hasattr(v, '__dict__') and not callable(v):
+            return {'k': 'obj', 't': t, 'items': [[a, __ex280_describe(b, depth + 1)] for a, b in list(vars(v).items())[:10]]}
+        r = repr(v)
+        return {'k': 'val', 't': t, 'r': r if len(r) <= 80 else r[:77] + '...'}
+    except Exception:
+        return {'k': 'val', 't': t, 'r': '?'}
+
+def __ex280_trace(code, max_steps=300):
+    import types
+    steps = []
+    out = io.StringIO()
+    def frames_of(frame):
+        res = []
+        f = frame
+        while f is not None:
+            if f.f_code.co_filename == '<pas-a-pas>':
+                vars_ = []
+                for k, v in list(f.f_locals.items()):
+                    if k.startswith('__') or isinstance(v, types.ModuleType):
+                        continue
+                    vars_.append([k, __ex280_describe(v)])
+                res.append({'fn': 'programme principal' if f.f_code.co_name == '<module>' else f.f_code.co_name + '()', 'vars': vars_})
+            f = f.f_back
+        return res[::-1]
+    def tracer(frame, event, arg):
+        if frame.f_code.co_filename != '<pas-a-pas>':
+            return None
+        if event in ('line', 'return', 'exception'):
+            if len(steps) >= max_steps:
+                raise __Ex280Stop()
+            st = {'line': frame.f_lineno, 'ev': event, 'frames': frames_of(frame), 'out': out.getvalue()}
+            if event == 'return' and frame.f_code.co_name != '<module>':
+                st['ret'] = __ex280_describe(arg)
+            if event == 'exception':
+                st['exc'] = f"{arg[0].__name__}: {arg[1]}"
+            steps.append(st)
+        return tracer
+    ns = {'__name__': '__main__'}
+    err = None
+    truncated = False
+    try:
+        comp = compile(code, '<pas-a-pas>', 'exec')
+    except SyntaxError as e:
+        return {'steps': [], 'error': f"SyntaxError ligne {e.lineno} : {e.msg}", 'truncated': False}
+    with contextlib.redirect_stdout(out):
+        sys.settrace(tracer)
+        try:
+            exec(comp, ns)
+        except __Ex280Stop:
+            truncated = True
+        except Exception as e:
+            err = f"{type(e).__name__}: {e}"
+        finally:
+            sys.settrace(None)
+    if 'matplotlib.pyplot' in sys.modules:
+        sys.modules['matplotlib.pyplot'].close('all')
+    steps.append({'line': 0, 'ev': 'end', 'frames': frames_of_end(ns), 'out': out.getvalue()})
+    return {'steps': steps, 'error': err, 'truncated': truncated}
+
+def frames_of_end(ns):
+    import types
+    return [{'fn': 'programme principal', 'vars': [[k, __ex280_describe(v)] for k, v in ns.items() if not k.startswith('__') and not isinstance(v, types.ModuleType)]}]
+
 __ex280_console = code.InteractiveConsole(globals(), filename='<console>')
 `;
 
@@ -116,6 +207,14 @@ __ex280_console = code.InteractiveConsole(globals(), filename='<console>')
         w('py-err')(msg.trim() + '\n');
       } finally { sink = null; }
       if (!outEl.textContent && !outEl.querySelector('img')) outEl.innerHTML = '<span class="dim">(aucune sortie)</span>';
+    },
+    async trace(src) {
+      const p = await this.ensurePackages(src);
+      const f = p.globals.get('__ex280_trace');
+      const r = f(src);
+      const js = r.toJs({ dict_converter: Object.fromEntries });
+      r.destroy(); f.destroy();
+      return js;
     },
     async runExercise(user, check) {
       const p = await this.ensurePackages(user + '\n' + check);
