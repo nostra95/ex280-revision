@@ -1,13 +1,14 @@
 /* Interface du terminal simulé + gestion des missions. */
 (function () {
   'use strict';
-  const LS_SIM = 'ex280.sim.v3';
-  const LS_MISSION = 'ex280.mission';
+  const keys = (track) => track === 'openshift' ? { sim: 'ex280.sim.v3', mission: 'ex280.mission' } : { sim: 'ex280.sim.' + track, mission: 'ex280.mission.' + track };
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   class Terminal {
-    constructor() {
-      this.sim = new OCSim(localStorage.getItem(LS_SIM));
+    constructor(track) {
+      this.track = track || 'openshift';
+      this.K = keys(this.track);
+      this.sim = new OCSim(localStorage.getItem(this.K.sim), { track: this.track });
       this.hist = this.sim.s.hist.slice();
       this.hIdx = this.hist.length;
       this.pending = '';
@@ -20,7 +21,7 @@
       this.promptEl = this.el.querySelector('.prompt');
       this.panel = this.el.querySelector('.mission-panel');
       this.mission = null;
-      try { this.mission = JSON.parse(localStorage.getItem(LS_MISSION) || 'null'); } catch (e) { /* rien */ }
+      try { this.mission = JSON.parse(localStorage.getItem(this.K.mission) || 'null'); } catch (e) { /* rien */ }
       this.bind();
       this.welcome();
       this.renderPrompt();
@@ -28,14 +29,22 @@
     }
 
     welcome() {
+      if (this.track === 'docker') {
+        this.print(`<span class="ok">Simulateur Docker</span> <span class="dim">— un faux moteur Docker dans ton navigateur : images, conteneurs, volumes, réseaux, build et Compose.</span>`, true);
+        this.print(`<span class="dim">Tape </span>help<span class="dim"> pour la liste des commandes. Projets d'exemple : </span>~/docker-labs/<span class="dim">. Missions guidées : bouton 🎯.</span>`, true);
+        return;
+      }
       this.print(`<span class="ok">Simulateur OpenShift EX280</span> <span class="dim">— ce n'est pas un vrai cluster, mais les commandes du cours y fonctionnent.</span>`, true);
       this.print(`<span class="dim">Tape </span>help<span class="dim"> pour la liste des commandes. Fichiers des exercices : </span>~/DO280/labs/<span class="dim">. Missions guidées : bouton 🎯.</span>`, true);
       if (this.sim.s.user) this.print(`<span class="dim">(session restaurée : connecté en tant que ${esc(this.sim.s.user)}, projet ${esc(this.sim.s.project || 'aucun')})</span>`, true);
     }
 
     promptText() {
+      const pi = this.sim.promptInfo && this.sim.promptInfo();
+      if (pi && pi.container) return `<span class="pr-path">${esc(pi.text)}</span>`;
       const cwd = this.sim.s.cwd;
       const short = cwd === '/home/student' ? '~' : cwd.split('/').pop();
+      if (this.track !== 'openshift') return `<span class="pr-user">student@devbox</span>:<span class="pr-path">${esc(cwd.replace('/home/student', '~'))}</span>$&nbsp;`;
       return `<span class="pr-user">[student@workstation</span> <span class="pr-path">${esc(short)}</span><span class="pr-user">]$</span>&nbsp;`;
     }
     renderPrompt() { this.promptEl.innerHTML = this.pending ? '<span class="dim">&gt;&nbsp;</span>' : this.promptText(); }
@@ -116,7 +125,7 @@
 
     type(cmd) { this.input.value = cmd; this.focus(); this.input.setSelectionRange(cmd.length, cmd.length); }
 
-    save() { try { localStorage.setItem(LS_SIM, this.sim.serialize()); localStorage.setItem(LS_MISSION, JSON.stringify(this.mission)); } catch (e) { /* quota */ } }
+    save() { try { localStorage.setItem(this.K.sim, this.sim.serialize()); localStorage.setItem(this.K.mission, JSON.stringify(this.mission)); } catch (e) { /* quota */ } }
 
     resetAll() {
       this.sim.reset();
@@ -147,13 +156,13 @@
     }
 
     /* ----------- missions ----------- */
-    findMission(id) { for (const c of EX280.chapters) for (const m of c.missions || []) if (m.id === id) return m; return null; }
+    findMission(id) { for (const c of EX280.chaptersOf(this.track)) for (const m of c.missions || []) if (m.id === id) return m; return null; }
     startMission(id) {
       this.sim.reset();
       this.hist = []; this.hIdx = 0;
       this.out.innerHTML = '';
       this.welcome();
-      this.print('<span class="dim">(cluster simulé réinitialisé pour repartir de zéro)</span>', true);
+      this.print('<span class="dim">(environnement simulé réinitialisé pour repartir de zéro)</span>', true);
       this.renderPrompt();
       this.mission = { id, step: 0, since: Date.now() };
       this.save();
@@ -187,10 +196,10 @@
     }
     renderMission() {
       if (!this.mission) {
-        const all = EX280.chapters.flatMap((c) => (c.missions || []).map((m) => ({ ...m, ch: c })));
+        const all = EX280.chaptersOf(this.track).flatMap((c) => (c.missions || []).map((m) => ({ ...m, ch: c })));
         this.panel.innerHTML = `<h4>🎯 Missions</h4><div class="intro">Des scénarios guidés qui vérifient automatiquement ton travail dans le terminal.</div>` +
-          all.map((m) => `<div class="mstep"><span class="st">${EX280.progress.isMissionDone(m.id) ? '✅' : '○'}</span><div><b>${esc(m.title)}</b><br><span class="dim" style="color:#98a1b0">Ch. ${m.ch.num}</span> · <button data-start="${m.id}">démarrer</button></div></div>`).join('') +
-          `<div class="mstep"><span class="st">↺</span><div><button data-reset="1">Réinitialiser le cluster simulé</button></div></div>`;
+          all.map((m) => `<div class="mstep"><span class="st">${EX280.progress.isMissionDone(m.id) ? '✅' : '○'}</span><div><b>${esc(m.title)}</b><br><span class="dim" style="color:#98a1b0">${this.track === 'openshift' ? 'Ch.' : 'Étape'} ${m.ch.num}</span> · <button data-start="${m.id}">démarrer</button></div></div>`).join('') +
+          `<div class="mstep"><span class="st">↺</span><div><button data-reset="1">Réinitialiser l'environnement simulé</button></div></div>`;
       } else {
         const m = this.findMission(this.mission.id);
         if (!m) { this.mission = null; return this.renderMission(); }
@@ -200,7 +209,7 @@
             const cls = i < this.mission.step ? 'done' : i === this.mission.step ? 'cur' : 'todo';
             return `<div class="mstep ${cls}"><span class="st">${cls === 'done' ? '✔' : cls === 'cur' ? '➜' : i + 1}</span><div class="txt">${s.text}${cls === 'cur' ? `<div><button data-hint="${i}">indice</button></div><div class="hint" id="h${i}">${esc(s.hint)}</div>` : ''}</div></div>`;
           }).join('') +
-          `<div class="mstep"><span class="st"></span><div>${done ? '<b style="color:#7ee787">Mission réussie 🏆</b><br>' : ''}<button data-stop="1">${done ? 'retour aux missions' : 'abandonner la mission'}</button> · <button data-reset="1">réinitialiser le cluster</button></div></div>`;
+          `<div class="mstep"><span class="st"></span><div>${done ? '<b style="color:#7ee787">Mission réussie 🏆</b><br>' : ''}<button data-stop="1">${done ? 'retour aux missions' : 'abandonner la mission'}</button> · <button data-reset="1">réinitialiser</button></div></div>`;
       }
       this.panel.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', () => this.startMission(b.dataset.start)));
       this.panel.querySelectorAll('[data-stop]').forEach((b) => b.addEventListener('click', () => this.stopMission()));

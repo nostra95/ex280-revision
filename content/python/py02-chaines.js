@@ -1,0 +1,103 @@
+/* Python · Module 2 : Chaînes de caractères et entrées */
+EX280.addChapter({
+  track: 'python',
+  id: 'py02',
+  num: 2,
+  level: 'Débutant',
+  title: 'Les chaînes de caractères et les f-strings',
+  short: 'Chaînes & f-strings',
+  goal: 'Manipuler du texte : indexation, découpage (slicing), méthodes utiles, formatage avec les f-strings et lecture d’une saisie avec input().',
+  sections: [
+    {
+      id: 'indexation',
+      title: 'Indexer et découper une chaîne',
+      blocks: [
+        { t: 'p', h: 'Une chaîne (<code>str</code>) est une <b>séquence</b> de caractères. Chaque caractère a une position (index) qui commence à <b>0</b>. Les index négatifs partent de la fin.' },
+        { t: 'diagram', caption: 'Index positifs et négatifs de la chaîne "PYTHON".',
+          svg: () => D.svg(620, 130, [
+            ...'PYTHON'.split('').map((c, i) => D.box(40 + i * 90, 40, 80, 50, c, 'code')),
+            ...'PYTHON'.split('').map((c, i) => D.text(80 + i * 90, 28, String(i), 'd-alabel')),
+            ...'PYTHON'.split('').map((c, i) => D.text(80 + i * 90, 112, String(i - 6), 'd-note')),
+          ], 'Index') },
+        { t: 'py', code: 'mot = "PYTHON"\nprint(mot[0], mot[3], mot[-1])     # P H N\nprint(mot[1:4])                      # YTH  (de 1 inclus à 4 exclu)\nprint(mot[:2], mot[2:], mot[-3:])    # PY THON HON\nprint(mot[::2], mot[::-1])           # PTO NOHTYP (pas de 2, inversé)\nprint(len(mot))                      # 6' },
+        { t: 'callout', kind: 'info', title: 'Les chaînes sont immuables', h: '<code>mot[0] = "J"</code> provoque une <code>TypeError</code>. On crée une <b>nouvelle</b> chaîne : <code>"J" + mot[1:]</code>.' },
+      ],
+    },
+    {
+      id: 'methodes',
+      title: 'Méthodes de chaînes',
+      blocks: [
+        { t: 'py', code: 's = "  Bonjour le Monde  "\nprint(s.strip())                 # enlève les espaces au début et à la fin\nprint(s.lower(), s.upper())\nprint(s.strip().replace("Monde", "Maroc"))\nprint("monde" in s.lower())       # test d\'appartenance\nprint(s.count("o"), s.find("le"))' },
+        { t: 'py', code: 'csv = "anas;29;Casablanca"\nmorceaux = csv.split(";")         # découpe → liste\nprint(morceaux)\nprint(" | ".join(morceaux))       # recolle avec un séparateur\nprint("python".capitalize(), "le petit prince".title())\nprint("abc123".isalnum(), "123".isdigit(), "fichier.txt".endswith(".txt"))' },
+        { t: 'table', head: ['Méthode', 'Effet'], rows: [
+          ['<code>strip()</code> / <code>lstrip()</code> / <code>rstrip()</code>', 'Retirer les espaces (ou caractères donnés)'],
+          ['<code>lower()</code> / <code>upper()</code> / <code>title()</code>', 'Changer la casse'],
+          ['<code>replace(a, b)</code>', 'Remplacer toutes les occurrences'],
+          ['<code>split(sep)</code> / <code>sep.join(liste)</code>', 'Découper / recoller'],
+          ['<code>find(x)</code> / <code>count(x)</code>', 'Position (-1 si absent) / nombre d’occurrences'],
+          ['<code>startswith()</code> / <code>endswith()</code>', 'Tester le début / la fin'],
+          ['<code>isdigit()</code> / <code>isalpha()</code>', 'Tester le contenu'],
+        ] },
+      ],
+    },
+    {
+      id: 'fstrings',
+      title: 'Formater avec les f-strings',
+      blocks: [
+        { t: 'p', h: 'La façon moderne d’insérer des valeurs dans du texte : préfixer la chaîne par <code>f</code> et mettre les expressions entre accolades.' },
+        { t: 'py', code: 'nom = "Anas"\nnote = 15.678\nprint(f"Bonjour {nom} !")\nprint(f"Ta note : {note:.2f}/20")          # 2 décimales\nprint(f"{nom!r} fait {len(nom)} lettres")  # !r = repr (avec guillemets)\nprint(f"{1234567:,}".replace(",", " "))     # séparateur de milliers\nprint(f"[{nom:>10}] [{nom:<10}] [{nom:^10}]")  # alignements\nprint(f"{note = }")                         # affiche le nom ET la valeur (debug)' },
+        { t: 'p', h: '<code>input()</code> affiche une question et renvoie ce que l’utilisateur tape, <b>toujours sous forme de texte</b>.' },
+        { t: 'code', lang: 'py', code: 'age = int(input("Quel âge as-tu ? "))   # convertir !\nprint(f"Dans 10 ans tu auras {age + 10} ans.")' },
+        { t: 'callout', kind: 'tip', title: 'Chaînes multilignes et caractères spéciaux', h: '<code>"""…"""</code> pour du texte sur plusieurs lignes. <code>\\n</code> = retour à la ligne, <code>\\t</code> = tabulation. Préfixe <code>r"…"</code> (raw) pour ne pas interpréter les <code>\\</code> (utile pour les regex et les chemins Windows).' },
+        { t: 'reveal', q: 'Que vaut "Casablanca"[2:5].upper() ?', a: '<code>"SAB"</code>' },
+      ],
+    },
+  ],
+  commands: [
+    { id: 'py-slicing', cmd: 's[debut:fin:pas]', cat: 'Chaînes', summary: 'Extraire une partie d’une séquence (slicing).', why: 'Fonctionne sur les chaînes, listes, tuples.', syntax: 's[i]  s[debut:fin]  s[:fin]  s[debut:]  s[::pas]  s[::-1]', options: [['fin exclue', 's[0:3] = 3 premiers éléments'], ['négatif', 's[-1] = dernier']], examples: [['s = "Bonjour"\nprint(s[0], s[-1], s[:3], s[::-1])', '']] },
+    { id: 'py-split-join', cmd: 'split() / join()', cat: 'Chaînes', summary: 'Découper un texte en liste, ou recoller une liste en texte.', why: 'Lire des données CSV, construire des messages.', syntax: 'texte.split(sep)\nsep.join(liste_de_str)', options: [['split()', 'Sans argument : découpe sur les espaces'], ['maxsplit', 'Nombre max de découpes']], examples: [['print("a,b,c".split(","), "-".join(["x", "y"]))', '']] },
+    { id: 'py-fstring', cmd: 'f"…{expr}…"', cat: 'Chaînes', summary: 'Insérer et formater des valeurs dans du texte.', why: 'Lisible et rapide : la méthode recommandée.', syntax: 'f"{valeur}"  f"{x:.2f}"  f"{n:5d}"  f"{s:>10}"  f"{x = }"', options: [[':.2f', '2 décimales'], [':>10 / :<10 / :^10', 'Aligner à droite/gauche/centre'], [':,', 'Séparateur de milliers'], [':%', 'Pourcentage']], examples: [['x = 0.256\nprint(f"{x:.1%}", f"{42:05d}")', '']] },
+    { id: 'py-str-methods', cmd: 'strip() lower() replace()', cat: 'Chaînes', summary: 'Nettoyer et transformer du texte.', why: 'Normaliser une saisie utilisateur avant de la comparer.', syntax: 's.strip().lower().replace("a", "b")', options: [], examples: [['saisie = "  OUI "\nprint(saisie.strip().lower() == "oui")', '']] },
+  ],
+  quiz: [
+    { type: 'mcq', q: 'Que vaut "python"[1:3] ?', choices: ['"yt"', '"pyt"', '"yth"', '"py"'], answer: 0 },
+    { type: 'mcq', q: 'Que vaut "abc"[::-1] ?', choices: ['"cba"', '"abc"', '"c"', 'Erreur'], answer: 0 },
+    { type: 'mcq', q: 'input() renvoie toujours…', choices: ['une chaîne (str)', 'un int', 'le type deviné', 'None'], answer: 0 },
+    { type: 'mcq', q: 'Comment afficher pi avec 2 décimales ?', choices: ['f"{pi:.2f}"', 'f"{pi:2}"', 'f"{pi,2}"', 'round(pi)'], answer: 0 },
+    { type: 'cmd', q: 'Découpe la chaîne s sur les virgules.', answers: ['s.split(",")'], match: ['^s\\.split\\(["\'],["\']\\)$'] },
+    { type: 'cmd', q: 'Recolle la liste mots avec un espace entre chaque mot.', answers: ['" ".join(mots)'], match: ['^["\'] ["\']\\.join\\(mots\\)$'] },
+    { type: 'mcq', q: 'Que renvoie "bonjour".find("z") ?', choices: ['-1', '0', 'None', 'Une erreur'], answer: 0 },
+  ],
+  flashcards: [
+    ['Inverser une chaîne ?', '<code>s[::-1]</code>'],
+    ['Enlever les espaces autour ?', '<code>s.strip()</code>'],
+    ['Afficher nom et valeur d’une variable pour déboguer ?', '<code>print(f"{x = }")</code>'],
+    ['Pourquoi s[0] = "X" échoue ?', 'Les chaînes sont <b>immuables</b>.'],
+  ],
+  exercises: [
+    {
+      id: 'py02-e1', title: 'Initiales',
+      prompt: '<p>À partir de <code>nom_complet</code>, crée la variable <code>initiales</code> qui contient les initiales en majuscules séparées par des points, ex. <code>"anas el idrissi"</code> → <code>"A.E.I."</code>.</p>',
+      starter: 'nom_complet = "anas el idrissi"\n\ninitiales = ""\nprint(initiales)',
+      check: "attendu = ''.join(m[0].upper() + '.' for m in nom_complet.split())\nassert initiales == attendu, f'On attend {attendu!r}, tu as {initiales!r}.'",
+      hint: 'Boucle sur nom_complet.split() et ajoute mot[0].upper() + "." à chaque tour, ou utilise "".join(...).',
+      solution: 'nom_complet = "anas el idrissi"\n\ninitiales = ""\nfor mot in nom_complet.split():\n    initiales += mot[0].upper() + "."\nprint(initiales)',
+    },
+    {
+      id: 'py02-e2', title: 'Palindrome',
+      prompt: '<p>Un palindrome se lit pareil dans les deux sens. Crée la variable booléenne <code>est_palindrome</code> pour la chaîne <code>mot</code>, <b>sans tenir compte des majuscules ni des espaces</b> (ex. <code>"Esope reste ici et se repose"</code> → <code>True</code>).</p>',
+      starter: 'mot = "Esope reste ici et se repose"\n\nest_palindrome = False\nprint(est_palindrome)',
+      check: "propre = mot.lower().replace(' ', '')\nassert est_palindrome is (propre == propre[::-1]), 'Normalise (lower + suppression des espaces) puis compare au texte inversé.'\nassert est_palindrome is True, 'Pour cette phrase, le résultat doit être True.'",
+      hint: 'propre = mot.lower().replace(" ", "") puis compare propre à propre[::-1].',
+      solution: 'mot = "Esope reste ici et se repose"\n\npropre = mot.lower().replace(" ", "")\nest_palindrome = propre == propre[::-1]\nprint(est_palindrome)',
+    },
+    {
+      id: 'py02-e3', title: 'Ticket de caisse',
+      prompt: '<p>Affiche exactement la ligne <code>Café x3 : 22.50 DH</code> en utilisant une <b>f-string</b> avec les variables données (prix total avec 2 décimales).</p>',
+      starter: 'article = "Café"\nquantite = 3\nprix_unitaire = 7.5\n\nprint()',
+      check: "assert 'Café x3 : 22.50 DH' in __output__, f'Sortie obtenue : {__output__!r}. Attendu : Café x3 : 22.50 DH'",
+      hint: 'print(f"{article} x{quantite} : {quantite * prix_unitaire:.2f} DH")',
+      solution: 'article = "Café"\nquantite = 3\nprix_unitaire = 7.5\n\nprint(f"{article} x{quantite} : {quantite * prix_unitaire:.2f} DH")',
+    },
+  ],
+});

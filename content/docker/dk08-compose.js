@@ -1,0 +1,93 @@
+/* Docker · Étape 8 : Docker Compose */
+EX280.addChapter({
+  track: 'docker',
+  id: 'dk08',
+  num: 8,
+  level: 'Avancé',
+  title: 'Applications multi-conteneurs avec Docker Compose',
+  short: 'Compose',
+  goal: 'Décrire toute une application (front, API, base de données, volumes, réseau) dans un fichier compose.yaml et la piloter avec docker compose.',
+  sections: [
+    {
+      id: 'pourquoi-compose',
+      title: 'Pourquoi Compose ?',
+      blocks: [
+        { t: 'p', h: 'Une vraie application, c’est souvent 3 conteneurs ou plus, avec des réseaux, des volumes, des variables. Les lancer à la main = de longues commandes <code>docker run</code> à retaper dans le bon ordre. <b>Compose</b> décrit tout dans un fichier YAML <b>déclaratif</b>, et une seule commande démarre l’ensemble.' },
+        { t: 'compare',
+          left: { title: '⌨️ Sans Compose', items: ['<code>docker network create app</code>', '<code>docker volume create db-data</code>', '<code>docker run -d --name db --network app -e … -v … postgres:16</code>', '<code>docker build -t api ./api && docker run -d --name api --network app -e … -p 5000:5000 api</code>', '<code>docker run -d --name web --network app -p 8080:80 -v … nginx</code>'] },
+          right: { title: '📄 Avec Compose', items: ['Tout est dans <code>compose.yaml</code>, versionné dans Git', '<code>docker compose up -d</code> : réseau, volumes, build, conteneurs', '<code>docker compose down</code> : tout est arrêté et supprimé', 'Les services se joignent par leur <b>nom de service</b>'] } },
+      ],
+    },
+    {
+      id: 'fichier',
+      title: 'Le fichier compose.yaml',
+      blocks: [
+        { t: 'code', title: '~/docker-labs/compose-app/compose.yaml', code: 'services:\n  web:                         # nom du service = nom DNS\n    image: nginx:alpine\n    ports:\n      - "8080:80"\n    volumes:\n      - ./html:/usr/share/nginx/html:ro\n    depends_on:\n      - api\n  api:\n    build: ./api               # construit depuis ./api/Dockerfile\n    environment:\n      DB_HOST: db              # la base est joignable sous le nom « db »\n      DB_PASSWORD: secret\n    ports:\n      - "5000:5000"\n    depends_on:\n      - db\n  db:\n    image: postgres:16\n    environment:\n      POSTGRES_PASSWORD: secret\n    volumes:\n      - db-data:/var/lib/postgresql/data\n\nvolumes:\n  db-data:' },
+        { t: 'diagram', caption: 'Ce que crée docker compose up dans le projet compose-app.',
+          svg: () => D.svg(760, 230, [
+            D.group(10, 10, 740, 210, 'projet « compose-app » · réseau compose-app_default'),
+            D.box(30, 80, 180, 60, 'web', 'ok', 'compose-app-web-1'),
+            D.arrow(210, 110, 290, 110, 'http://api:5000'),
+            D.box(290, 80, 180, 60, 'api', 'ok', 'compose-app-api-1'),
+            D.arrow(470, 110, 550, 110, 'db:5432'),
+            D.box(550, 80, 180, 60, 'db', 'code', 'compose-app-db-1'),
+            D.box(550, 165, 180, 40, 'volume db-data', 'warn'),
+            D.arrow(640, 140, 640, 165, ''),
+            D.text(120, 60, ':8080 publié', 'd-note'), D.text(380, 60, ':5000 publié', 'd-note'), D.text(640, 60, 'non publié', 'd-note'),
+          ], 'Compose') },
+        { t: 'table', head: ['Clé', 'Équivalent docker run'], rows: [
+          ['<code>image</code> / <code>build</code>', 'IMAGE / <code>docker build</code>'],
+          ['<code>ports</code>', '<code>-p</code>'],
+          ['<code>environment</code> / <code>env_file</code>', '<code>-e</code> / <code>--env-file</code>'],
+          ['<code>volumes</code>', '<code>-v</code>'],
+          ['<code>networks</code>', '<code>--network</code> (par défaut : un réseau par projet)'],
+          ['<code>restart: unless-stopped</code>', '<code>--restart</code>'],
+          ['<code>depends_on</code>', 'Ordre de démarrage (pas « attendre que ce soit prêt », sauf avec <code>condition: service_healthy</code>)'],
+          ['<code>command</code>', 'La commande après l’image'],
+        ] },
+      ],
+    },
+    {
+      id: 'commandes-compose',
+      title: 'Piloter le projet',
+      blocks: [
+        { t: 'code', code: '$ cd ~/docker-labs/compose-app\n$ docker compose config        # valide et affiche le fichier final\n$ docker compose up -d         # crée et démarre tout\n$ docker compose ps\n$ docker compose logs api\n$ docker compose exec api env  # commande dans le conteneur du service api\n$ docker compose up -d --build # reconstruire après modification du code\n$ docker compose down          # supprime conteneurs + réseau (garde les volumes)\n$ docker compose down -v       # … et les volumes', try: false },
+        { t: 'try', cmds: ['cd ~/docker-labs/compose-app', 'docker compose config', 'docker compose up -d', 'docker compose ps', 'curl localhost:8080', 'curl localhost:5000', 'docker compose logs db', 'docker compose exec api env', 'docker compose down'] },
+        { t: 'callout', kind: 'warn', title: 'docker-compose (v1) vs docker compose (v2)', h: 'L’ancienne commande Python <code>docker-compose</code> (avec tiret) est obsolète. Utilise <code>docker compose</code> (plugin intégré). Le fichier peut s’appeler <code>compose.yaml</code> ou <code>docker-compose.yml</code> ; la clé <code>version:</code> en tête n’est plus nécessaire.' },
+        { t: 'callout', kind: 'tip', title: 'Secrets', h: 'Ne mets pas de vrais mots de passe dans compose.yaml : utilise un fichier <code>.env</code> (non versionné) et <code>${DB_PASSWORD}</code> dans le YAML.' },
+        { t: 'reveal', q: 'Après docker compose down puis up -d, les données de la base sont-elles perdues ?', a: 'Non : down garde les volumes nommés (db-data). Seul <code>down -v</code> les supprime.' },
+      ],
+    },
+  ],
+  commands: [
+    { id: 'compose-up', cmd: 'docker compose up', cat: 'Compose', summary: 'Créer et démarrer tous les services du projet.', why: 'Démarrer toute l’application en une commande.', syntax: 'docker compose [-f fichier] up [-d] [--build] [SERVICE...]', options: [['-d', 'Arrière-plan'], ['--build', 'Reconstruire les images'], ['-f', 'Autre fichier compose'], ['--scale svc=N', 'Plusieurs instances']], examples: [['docker compose up -d', ''], ['docker compose up -d --build api', 'Reconstruire seulement api']] },
+    { id: 'compose-down', cmd: 'docker compose down', cat: 'Compose', summary: 'Arrêter et supprimer conteneurs et réseau du projet.', why: 'Nettoyer proprement.', syntax: 'docker compose down [-v] [--rmi all]', options: [['-v', 'Supprimer aussi les volumes'], ['--rmi all', 'Supprimer les images']], examples: [['docker compose down', ''], ['docker compose down -v', 'Repartir de zéro']] },
+    { id: 'compose-ps', cmd: 'docker compose ps / logs', cat: 'Compose', summary: 'État des services et leurs logs.', why: 'Voir ce qui tourne et diagnostiquer.', syntax: 'docker compose ps | docker compose logs [-f] [SERVICE]', options: [['-f', 'Suivre les logs']], examples: [['docker compose ps', ''], ['docker compose logs -f api', '']] },
+    { id: 'compose-exec', cmd: 'docker compose exec', cat: 'Compose', summary: 'Exécuter une commande dans le conteneur d’un service.', why: 'Comme docker exec, mais avec le nom du service.', syntax: 'docker compose exec SERVICE COMMANDE', options: [], examples: [['docker compose exec db psql -U postgres', ''], ['docker compose exec api env', '']] },
+    { id: 'compose-config', cmd: 'docker compose config', cat: 'Compose', summary: 'Valider et afficher la configuration finale.', why: 'Repérer une erreur YAML avant de lancer.', syntax: 'docker compose config [--services]', options: [['--services', 'Lister les services']], examples: [['docker compose config', '']] },
+    { id: 'compose-build', cmd: 'docker compose build / restart / stop', cat: 'Compose', summary: 'Construire, redémarrer ou arrêter des services.', why: 'Gérer un service sans toucher aux autres.', syntax: 'docker compose build|restart|stop|start [SERVICE]', options: [], examples: [['docker compose restart api', '']] },
+  ],
+  quiz: [
+    { type: 'mcq', q: 'Comment le service api joint-il la base définie comme service db ?', choices: ['Avec le nom d’hôte db', 'Avec localhost', 'Avec l’IP de l’hôte', 'Il faut publier le port 5432'], answer: 0 },
+    { type: 'cmd', q: 'Démarre tous les services du projet en arrière-plan.', answers: ['docker compose up -d'], match: ['^docker[ -]compose up (-d|--detach)$'] },
+    { type: 'cmd', q: 'Supprime le projet, y compris ses volumes.', answers: ['docker compose down -v'], match: ['^docker[ -]compose down (-v|--volumes)$'] },
+    { type: 'mcq', q: 'depends_on: [db] garantit…', choices: ['que db démarre avant api (mais pas qu’il soit prêt)', 'que db est prêt à accepter des connexions', 'que db et api sont sur des réseaux différents', 'que db redémarre si api plante'], answer: 0, explain: 'Pour attendre qu’il soit prêt : healthcheck + condition: service_healthy.' },
+    { type: 'mcq', q: 'Tu as modifié le code de api. Quelle commande applique le changement ?', choices: ['docker compose up -d --build', 'docker compose restart', 'docker compose ps', 'docker compose logs'], answer: 0 },
+    { type: 'cmd', q: 'Affiche les logs du service api.', answers: ['docker compose logs api'], match: ['^docker[ -]compose logs (-f )?api$'] },
+  ],
+  flashcards: [
+    ['Nom du réseau créé par Compose pour le projet monapp ?', '<code>monapp_default</code>'],
+    ['Nom du conteneur du service web du projet monapp ?', '<code>monapp-web-1</code>'],
+    ['down vs down -v ?', '<code>down</code> garde les volumes nommés ; <code>down -v</code> les supprime.'],
+    ['Comment éviter les secrets dans compose.yaml ?', 'Fichier <code>.env</code> non versionné + <code>${VARIABLE}</code> dans le YAML.'],
+  ],
+  missions: [
+    { id: 'dk-m8', title: 'Mission : une application complète', intro: 'Démarre l’application 3 services de ~/docker-labs/compose-app, vérifie-la et arrête-la proprement.', steps: [
+      { text: 'Va dans <code>~/docker-labs/compose-app</code> et valide le fichier compose.', hint: 'cd ~/docker-labs/compose-app  puis  docker compose config', check: (s) => s.ran(/^docker[ -]compose config/) },
+      { text: 'Démarre toute l’application en arrière-plan.', hint: 'docker compose up -d', check: (s) => s.running('compose-app-web-1') && s.running('compose-app-api-1') && s.running('compose-app-db-1') },
+      { text: 'Vérifie le front (port 8080) et l’API (port 5000) avec curl.', hint: 'curl localhost:8080  puis  curl localhost:5000', check: (s) => s.ran(/^curl .*:8080/) && s.ran(/^curl .*:5000/) },
+      { text: 'Affiche les variables d’environnement du service <b>api</b>.', hint: 'docker compose exec api env', check: (s) => s.ran(/^docker[ -]compose exec .*api env/) },
+      { text: 'Arrête et supprime le projet <b>en gardant</b> les données de la base.', hint: 'docker compose down', check: (s) => !s.container('compose-app-db-1') && !!s.volume('compose-app_db-data') },
+    ] },
+  ],
+});

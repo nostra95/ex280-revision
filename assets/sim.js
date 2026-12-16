@@ -244,15 +244,18 @@
 
   /* ===================================================================== */
   class Sim {
-    constructor(saved) {
-      if (saved) { try { this.s = JSON.parse(saved); if (this.s.v !== 3) this.reset(); return; } catch (e) { /* reset */ } }
+    constructor(saved, opts) {
+      this.track = (opts && opts.track) || 'openshift';
+      if (saved) { try { this.s = JSON.parse(saved); if (this.s.v !== 3 || (this.s.track || 'openshift') !== this.track) this.reset(); return; } catch (e) { /* reset */ } }
       this.reset();
     }
     serialize() { return JSON.stringify(this.s); }
 
     reset() {
       const now = Date.now();
-      this.s = { v: 3, user: null, project: null, cwd: HOME, prevCwd: HOME, fs: {}, dirs: [HOME, HOME + '/DO280', HOME + '/DO280/labs'], projects: {}, repos: {}, log: [], hist: [] };
+      this.s = { v: 3, track: this.track, user: null, project: null, cwd: HOME, prevCwd: HOME, fs: {}, dirs: [HOME], projects: {}, repos: {}, log: [], hist: [] };
+      if (this.track !== 'openshift') { if (this.resetTrack) this.resetTrack(); return; }
+      this.s.dirs.push(HOME + '/DO280', HOME + '/DO280/labs');
       for (const [path, r] of Object.entries(LABDATA.repos)) this.cloneRepo(path, path, r.initial);
       for (const [p, c] of Object.entries(LABDATA.files)) this.s.fs[p] = c;
       this.s.projects.openshift = { requester: 'system', created: now - 864e5 * 200, system: true, objs: {}, pods: [], rs: {} };
@@ -648,13 +651,17 @@
     run(argv, stdin) {
       const [cmd, ...rest] = argv;
       const T = (text, extra) => Object.assign({ text }, extra || {});
+      if (this.s.inContainer && this.containerShell) return this.containerShell(argv, stdin);
+      if (this.track !== 'openshift' && this.trackCommand) { const r = this.trackCommand(cmd, rest, stdin); if (r) return r; }
       switch (cmd) {
-        case 'oc': case 'kubectl': return this.oc(rest, stdin);
+        case 'oc': case 'kubectl':
+          if (this.track !== 'openshift') fail(`bash: ${cmd}: command not found\n(tu es dans le parcours ${this.track} : oc est dans l'onglet OpenShift)`);
+          return this.oc(rest, stdin);
         case 'clear': return { text: '', clear: true };
-        case 'help': return T(HELP);
+        case 'help': return T(this.helpText ? this.helpText() : HELP);
         case 'pwd': return T(this.s.cwd);
         case 'whoami': return T('student');
-        case 'hostname': return T('workstation.lab.example.com');
+        case 'hostname': return T(this.track === 'openshift' ? 'workstation.lab.example.com' : 'devbox');
         case 'cd': {
           let t = rest[0] || '~';
           if (t === '-') t = this.s.prevCwd;
@@ -750,7 +757,7 @@
           return T(`Every 2.0s: ${sub.join(' ')}\n\n${r.text}\n\n(simulateur : watch s'exécute une seule fois ; sur le vrai système, Ctrl+C pour quitter)`);
         }
         case 'git': return this.git(rest);
-        case 'lab': return this.lab(rest);
+        case 'lab': if (this.track !== 'openshift') fail('bash: lab: command not found'); return this.lab(rest);
         case 'sleep': return T('');
         case 'exit': case 'logout': return T('(simulateur) Il n’y a nulle part où aller, reste réviser 😉');
         case 'tab': return T('');
@@ -1479,5 +1486,5 @@ Application Management Commands:
   logs            Print the logs for a container in a pod`;
 
   window.OCSim = Sim;
-  window.OCSimUtil = { tokenize, parseArgs, lineDiff, hashStr };
+  window.OCSimUtil = { tokenize, parseArgs, lineDiff, hashStr, fail, table, age, rnd, clone, SimError, b64, deepEq };
 })();

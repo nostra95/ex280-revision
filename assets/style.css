@@ -50,7 +50,7 @@ h1, h2, h3 { line-height: 1.25; }
 .topbar { position: fixed; inset: 0 0 auto 0; height: var(--header); display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--bg2); border-bottom: 1px solid var(--line); z-index: 50; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); white-space: nowrap; }
 .brand:hover { text-decoration: none; }
-.brand .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; color: #fff; font-family: var(--mono); font-size: 13px; }
+.brand .logo { width: 30px; height: 30px; object-fit: contain; }
 .brand small { color: var(--muted); font-weight: 500; }
 .menu-btn { display: none; background: none; border: 0; color: var(--text); font-size: 22px; }
 .search { position: relative; flex: 1; max-width: 460px; margin-left: auto; }
@@ -306,3 +306,97 @@ body.dock-open .dock { display: flex; }
   .search { display: none; }
   .cmd-body { padding-left: 18px; }
 }
+
+/* ============ Parcours : onglets + thèmes ============ */
+.tracks { display: flex; gap: 4px; margin-left: 8px; background: var(--bg3); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.tracks a { display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 7px; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; transition: background .15s, color .15s; }
+.tracks a img { height: 20px; width: 24px; object-fit: contain; filter: grayscale(.6) opacity(.75); transition: filter .15s; }
+.tracks a:hover { color: var(--text); text-decoration: none; }
+.tracks a:hover img, .tracks a.active img { filter: none; }
+.tracks a.active { background: var(--accent); color: #fff; box-shadow: 0 2px 8px var(--accent-soft); }
+[data-track='python'] .tracks a.active { color: #1e2a3a; background: linear-gradient(135deg, #ffd43b, #ffe873); }
+.topbar { border-bottom: 2px solid var(--accent); }
+.hero { display: flex; gap: 24px; align-items: flex-start; }
+.hero-logo { width: 92px; height: 92px; object-fit: contain; flex: none; margin-top: 6px; filter: drop-shadow(0 4px 14px var(--accent-soft)); }
+
+[data-track='docker'] { --accent: #1d63ed; --accent2: #2496ed; --accent-soft: rgba(36, 150, 237, 0.14); --bg: #0b1220; --bg2: #101a2c; --bg3: #16233a; --line: #23324d; --term-bg: #07101e; }
+[data-track='docker'][data-theme='light'] { --accent: #1d63ed; --accent2: #0b5bd3; --accent-soft: rgba(29, 99, 237, 0.09); --bg: #f3f7fd; --bg2: #ffffff; --bg3: #e8f0fb; --line: #d3e0f2; --term-bg: #0b1424; }
+[data-track='python'] { --accent: #3776ab; --accent2: #ffd43b; --accent-soft: rgba(55, 118, 171, 0.18); --bg: #0f1520; --bg2: #141c2b; --bg3: #1b2638; --line: #283750; --term-bg: #0b111b; }
+[data-track='python'][data-theme='light'] { --accent: #306998; --accent2: #2b5b84; --accent-soft: rgba(48, 105, 152, 0.1); --bg: #f7f8fb; --bg2: #ffffff; --bg3: #eef2f8; --line: #dbe2ee; --term-bg: #111a28; }
+[data-track='python'] .hero { background: linear-gradient(135deg, rgba(55,118,171,.25), rgba(255,212,59,.08) 70%), var(--bg2); }
+[data-track='python'] .btn.primary, [data-track='python'] .icon-btn.primary { background: linear-gradient(135deg, #3776ab, #306998); }
+[data-track='python'] .tabs a.active { border-bottom-color: #ffd43b; }
+[data-track='python'] .mini-bar i, [data-track='python'] .bar i { background: linear-gradient(90deg, #3776ab, #ffd43b); }
+[data-track='docker'] .hero { background: linear-gradient(135deg, rgba(36,150,237,.22), transparent 65%), var(--bg2); }
+
+/* ============ Feuille de route ============ */
+.roadmap { position: relative; margin: 8px 0 10px; }
+.road-level { position: relative; padding-left: 34px; margin-bottom: 6px; }
+.road-level::before { content: ''; position: absolute; left: 21px; top: 26px; bottom: -6px; width: 3px; background: var(--line); border-radius: 2px; }
+.road-level:last-child::before { bottom: 30px; }
+.road-title { position: relative; margin: 18px 0 10px -34px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; color: var(--accent2); display: flex; align-items: center; gap: 10px; }
+.road-title::before { content: ''; width: 45px; height: 3px; background: var(--accent); border-radius: 2px; }
+.road-step { position: relative; display: flex; gap: 16px; align-items: flex-start; padding: 14px 16px; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); color: var(--text); transition: border-color .15s, transform .15s; }
+.road-step:hover { border-color: var(--accent); transform: translateX(3px); text-decoration: none; }
+.road-step.next { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.road-node { position: relative; width: 44px; height: 44px; flex: none; margin-left: -36px; background: var(--bg); border-radius: 50%; }
+.road-node span { position: absolute; inset: 0; display: grid; place-items: center; font: 700 14px var(--mono); }
+.road-step.done .road-node span { color: var(--ok); }
+.ring { width: 44px; height: 44px; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 4; }
+.ring .bgc { stroke: var(--line); }
+.ring .fgc { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .4s; }
+[data-track='python'] .ring .fgc { stroke: #ffd43b; }
+.road-step.done .ring .fgc { stroke: var(--ok); }
+.road-body h3 { margin: 2px 0 4px; font-size: 17px; }
+.road-body p { margin: 0 0 6px; color: var(--muted); font-size: 14px; }
+.road-body .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--muted); }
+
+/* ============ Cellules Python ============ */
+.pycell { margin: 14px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--term-bg); overflow: hidden; }
+.pycell .code-title { padding: 6px 12px; font-size: 12px; color: #98a1b0; border-bottom: 1px solid #222a36; font-family: var(--mono); }
+.pyedit { position: relative; }
+.pyedit pre, .pyedit textarea { margin: 0; padding: 12px 14px; font: 13.5px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; tab-size: 4; border: 0; }
+.pyedit pre { color: var(--term-text); pointer-events: none; min-height: 44px; }
+.pyedit textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; background: transparent; color: transparent; caret-color: #ffd43b; outline: none; overflow: hidden; }
+.pyedit textarea::selection { background: rgba(255, 212, 59, .25); color: transparent; }
+.pycell:focus-within { border-color: var(--accent); }
+.pybar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid #222a36; background: rgba(255,255,255,.02); font-size: 12px; }
+.pybar .sp { flex: 1; }
+.pybar button { background: #1d2430; color: #d7dde6; border: 1px solid #2d3644; border-radius: 6px; padding: 3px 10px; font-size: 12.5px; }
+.pybar button:hover { border-color: var(--accent); }
+.pybar button.run { background: #3776ab; border-color: #3776ab; color: #fff; font-weight: 600; }
+.pybar button.check { background: #2e8b57; border-color: #2e8b57; }
+.pybar button:disabled { opacity: .6; cursor: wait; }
+.pyhint { font-style: italic; }
+.pyout { display: none; padding: 10px 14px; border-top: 1px dashed #2d3644; font: 13px/1.5 var(--mono); color: #d7dde6; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow: auto; background: #070a0f; }
+.pyout.show { display: block; }
+.pyout .dim, .py-term .dim { color: #7d8796; }
+.py-err, .py-term .err { color: #ff7b72; }
+.py-res { color: #79c0ff; }
+.py-fig { display: block; max-width: 100%; margin: 8px 0; background: #fff; border-radius: 6px; }
+.tok-n { color: #f2cc60; }
+.tok-b { color: #79c0ff; }
+.tok-fn { color: #d2a8ff; }
+
+/* ============ Exercices ============ */
+.exercise { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 18px 0; background: var(--bg2); }
+.exercise.done { border-color: var(--ok); }
+.ex-head { display: flex; align-items: center; gap: 10px; }
+.ex-head h3 { margin: 0; font-size: 17px; flex: 1; }
+.ex-num { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent2); font: 700 14px var(--mono); flex: none; }
+.ex-prompt { margin: 10px 0 4px; }
+.ex-prompt p { margin: 6px 0; }
+.ex-feedback { display: none; padding: 10px 14px; border-radius: 8px; margin-top: 8px; }
+.ex-feedback.show { display: block; }
+.ex-feedback.ok { background: var(--ok-soft); border: 1px solid var(--ok); }
+.ex-feedback.ko { background: var(--warn-soft); border: 1px solid var(--warn); }
+.ex-feedback pre { white-space: pre-wrap; font-size: 13px; margin: 6px 0 0; }
+.ex-out { margin-top: 8px; }
+.ex-out pre { background: var(--bg3); padding: 8px 10px; border-radius: 6px; max-height: 200px; overflow: auto; }
+.ex-help { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ex-help summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.ex-help details > div { padding: 6px 0 0 18px; }
+
+@media (max-width: 1100px) { .tracks a span { display: none; } .tracks a { padding: 5px 8px; } .brand small { display: none; } }
+@media (max-width: 700px) { .brand #brand-name { display: none; } .hero { flex-direction: column; } .hero-logo { width: 60px; height: 60px; } .road-level { padding-left: 28px; } }

@@ -1,0 +1,113 @@
+/* Python · Module 14 : Machine learning avec scikit-learn */
+EX280.addChapter({
+  track: 'python',
+  id: 'py14',
+  num: 14,
+  level: 'Intelligence artificielle',
+  title: 'Machine learning avec scikit-learn',
+  short: 'Machine learning',
+  goal: 'Comprendre comment une machine apprend à partir de données, et entraîner, évaluer et améliorer des modèles de régression, de classification et de clustering avec scikit-learn.',
+  sections: [
+    {
+      id: 'principes',
+      title: 'Apprendre à partir d’exemples',
+      blocks: [
+        { t: 'p', h: 'En programmation classique, tu écris les <b>règles</b>. En <b>machine learning</b>, tu donnes des <b>exemples</b> (données + bonnes réponses) et l’algorithme <b>déduit les règles</b> tout seul.' },
+        { t: 'table', head: ['Type', 'Données', 'Exemples'], rows: [
+          ['<b>Supervisé – régression</b>', 'X + y numérique', 'Prédire un prix, une température, un salaire'],
+          ['<b>Supervisé – classification</b>', 'X + y catégorie', 'Spam ou non, espèce de fleur, chiffre manuscrit'],
+          ['<b>Non supervisé – clustering</b>', 'X seulement', 'Segmenter des clients en groupes'],
+          ['<b>Apprentissage par renforcement</b>', 'récompenses', 'Jeux, robots'],
+        ] },
+        { t: 'diagram', caption: 'Le cycle d’un projet de machine learning.',
+          svg: () => D.svg(760, 170, [
+            D.box(10, 55, 120, 60, 'Données', 'code', 'X, y'),
+            D.arrow(130, 85, 170, 85, ''),
+            D.box(170, 55, 130, 60, 'Découpage', 'muted', 'train / test'),
+            D.arrow(300, 85, 340, 85, ''),
+            D.box(340, 55, 120, 60, 'fit()', 'accent', 'entraîner'),
+            D.arrow(460, 85, 500, 85, ''),
+            D.box(500, 55, 120, 60, 'predict()', 'ok', 'sur le test'),
+            D.arrow(620, 85, 650, 85, ''),
+            D.box(650, 55, 100, 60, 'score', 'warn', 'évaluer'),
+            D.path('M 700 115 C 700 165, 400 165, 400 117', 'améliorer (variables, modèle, hyperparamètres)', 550, 162, true),
+          ], 'Cycle ML') },
+        { t: 'callout', kind: 'exam', title: 'La règle d’or', h: 'On évalue <b>toujours</b> un modèle sur des données qu’il n’a <b>jamais vues</b> (jeu de test). Un modèle qui récite parfaitement ses données d’entraînement mais échoue sur de nouvelles fait du <b>surapprentissage</b> (overfitting).' },
+        { t: 'p', h: 'Toute l’API scikit-learn tient en 3 méthodes : <code>model.fit(X_train, y_train)</code>, <code>model.predict(X_test)</code>, <code>model.score(X_test, y_test)</code>. <code>X</code> est une matrice (échantillons × variables), <code>y</code> un vecteur de réponses.' },
+      ],
+    },
+    {
+      id: 'regression',
+      title: 'Régression : prédire un nombre',
+      blocks: [
+        { t: 'py', code: 'import numpy as np\nfrom sklearn.linear_model import LinearRegression\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import mean_absolute_error, r2_score\n\nrng = np.random.default_rng(0)\nsurface = rng.uniform(40, 200, 200)                     # m²\nchambres = rng.integers(1, 6, 200)\nprix = 8_000 * surface + 50_000 * chambres + rng.normal(0, 60_000, 200)   # DH\nX = np.column_stack([surface, chambres])\n\nX_train, X_test, y_train, y_test = train_test_split(X, prix, test_size=0.2, random_state=42)\nmodele = LinearRegression().fit(X_train, y_train)\npred = modele.predict(X_test)\nprint("coefficients :", modele.coef_.round(), "constante :", round(modele.intercept_))\nprint(f"erreur moyenne : {mean_absolute_error(y_test, pred):,.0f} DH   R² : {r2_score(y_test, pred):.3f}")\nprint("prix estimé 100 m², 3 ch. :", f"{modele.predict([[100, 3]])[0]:,.0f} DH")', title: 'Le premier import de scikit-learn prend ~10 s' },
+        { t: 'py', code: 'import matplotlib.pyplot as plt\nfig, ax = plt.subplots(figsize=(5, 3.5))\nax.scatter(y_test / 1e6, pred / 1e6, alpha=0.7, color="#3776ab")\nlim = [0, max(y_test.max(), pred.max()) / 1e6]\nax.plot(lim, lim, "--", color="#ffd43b", label="prédiction parfaite")\nax.set_xlabel("prix réel (M DH)"); ax.set_ylabel("prix prédit (M DH)"); ax.legend()' },
+      ],
+    },
+    {
+      id: 'classification',
+      title: 'Classification : reconnaître des fleurs',
+      blocks: [
+        { t: 'p', h: 'Le jeu de données <b>Iris</b> : 150 fleurs, 4 mesures (longueur/largeur des sépales et pétales), 3 espèces. Objectif : deviner l’espèce à partir des mesures.' },
+        { t: 'py', code: 'from sklearn.datasets import load_iris\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.tree import DecisionTreeClassifier\nfrom sklearn.metrics import accuracy_score, confusion_matrix\n\niris = load_iris()\nX, y = iris.data, iris.target\nprint(X.shape, iris.feature_names, iris.target_names)\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=1, stratify=y)\n\nfor modele in [KNeighborsClassifier(n_neighbors=5), DecisionTreeClassifier(max_depth=3, random_state=0)]:\n    modele.fit(X_train, y_train)\n    print(type(modele).__name__, "précision :", round(accuracy_score(y_test, modele.predict(X_test)), 3))\n\nprint(confusion_matrix(y_test, modele.predict(X_test)))\nprint("Nouvelle fleur →", iris.target_names[modele.predict([[6.1, 2.8, 4.7, 1.2]])[0]])' },
+        { t: 'callout', kind: 'info', title: 'Lire la matrice de confusion', h: 'Ligne = vraie classe, colonne = classe prédite. Tout ce qui est hors de la diagonale est une erreur. Pour des classes déséquilibrées (fraude, maladie), regarde aussi la <b>précision</b>, le <b>rappel</b> et le <b>F1</b> (<code>classification_report</code>).' },
+        { t: 'py', code: 'from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score\n\n# Pipeline : normalisation + modèle, enchaînés proprement\npipe = make_pipeline(StandardScaler(), LogisticRegression(max_iter=500))\nscores = cross_val_score(pipe, X, y, cv=5)           # validation croisée 5 plis\nprint(scores.round(3), "moyenne :", round(scores.mean(), 3))' },
+      ],
+    },
+    {
+      id: 'clustering',
+      title: 'Clustering : trouver des groupes sans étiquettes',
+      blocks: [
+        { t: 'py', code: 'import numpy as np\nimport matplotlib.pyplot as plt\nfrom sklearn.cluster import KMeans\n\nrng = np.random.default_rng(3)\nclients = np.vstack([rng.normal([20, 200], [3, 40], (50, 2)),     # jeunes, petit panier\n                     rng.normal([45, 900], [5, 120], (50, 2)),    # actifs, gros panier\n                     rng.normal([65, 400], [5, 80], (50, 2))])    # seniors\nkm = KMeans(n_clusters=3, n_init=10, random_state=0).fit(clients)\nprint("centres :\\n", km.cluster_centers_.round(0))\nplt.figure(figsize=(5, 3.5))\nplt.scatter(clients[:, 0], clients[:, 1], c=km.labels_, cmap="viridis", s=20)\nplt.scatter(*km.cluster_centers_.T, c="red", marker="X", s=200)\nplt.xlabel("âge"); plt.ylabel("panier moyen (DH)"); plt.title("Segments de clients")' },
+        { t: 'callout', kind: 'tip', title: 'Quel modèle choisir ?', h: 'Commence simple : régression linéaire/logistique, k plus proches voisins, arbre de décision. Puis <b>RandomForest</b> et <b>Gradient Boosting</b> (souvent les meilleurs sur des tableaux). Les <b>réseaux de neurones</b> brillent sur les images, le son et le texte : c’est le module suivant.' },
+      ],
+    },
+  ],
+  commands: [
+    { id: 'sk-split', cmd: 'train_test_split', cat: 'scikit-learn', summary: 'Séparer les données en jeu d’entraînement et de test.', why: 'Évaluer honnêtement un modèle.', syntax: 'X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)', options: [['test_size', 'Part du test (0.2 = 20 %)'], ['random_state', 'Reproductible'], ['stratify=y', 'Garder les proportions de classes']], examples: [] },
+    { id: 'sk-fit', cmd: 'fit / predict / score', cat: 'scikit-learn', summary: 'Entraîner, prédire, évaluer.', why: 'Les 3 méthodes communes à tous les modèles.', syntax: 'modele = Classe(hyperparametres)\nmodele.fit(X_train, y_train)\nmodele.predict(X_test)\nmodele.score(X_test, y_test)', options: [['predict_proba', 'Probabilités par classe']], examples: [['from sklearn.linear_model import LinearRegression\nm = LinearRegression().fit([[1], [2], [3]], [2, 4, 6])\nprint(m.predict([[10]]))', '']] },
+    { id: 'sk-models', cmd: 'Modèles courants', cat: 'scikit-learn', summary: 'Les algorithmes à connaître.', why: 'Choisir le bon outil.', syntax: 'LinearRegression  LogisticRegression  KNeighborsClassifier\nDecisionTreeClassifier  RandomForestClassifier  KMeans  MLPClassifier', options: [['n_neighbors', 'KNN : nombre de voisins'], ['max_depth', 'Arbre : profondeur max (limite l’overfitting)'], ['n_clusters', 'KMeans : nombre de groupes']], examples: [] },
+    { id: 'sk-metrics', cmd: 'accuracy / confusion_matrix / r2', cat: 'scikit-learn', summary: 'Mesurer la qualité d’un modèle.', why: 'Comparer des modèles objectivement.', syntax: 'accuracy_score(y, p)  confusion_matrix(y, p)  classification_report(y, p)\nmean_absolute_error(y, p)  r2_score(y, p)  cross_val_score(m, X, y, cv=5)', options: [], examples: [] },
+    { id: 'sk-pipeline', cmd: 'Pipeline / StandardScaler', cat: 'scikit-learn', summary: 'Enchaîner prétraitements et modèle.', why: 'Éviter les fuites de données et simplifier le code.', syntax: 'make_pipeline(StandardScaler(), LogisticRegression())', options: [], examples: [] },
+  ],
+  quiz: [
+    { type: 'mcq', q: 'Prédire le prix d’un appartement est un problème de…', choices: ['régression', 'classification', 'clustering', 'renforcement'], answer: 0 },
+    { type: 'mcq', q: 'Pourquoi garder un jeu de test séparé ?', choices: ['Pour mesurer la performance sur des données jamais vues', 'Pour entraîner plus vite', 'C’est obligatoire pour fit()', 'Pour réduire la mémoire'], answer: 0 },
+    { type: 'mcq', q: 'Un modèle a 100 % sur l’entraînement et 60 % sur le test. C’est…', choices: ['du surapprentissage (overfitting)', 'un modèle parfait', 'du sous-apprentissage', 'un bug de scikit-learn'], answer: 0 },
+    { type: 'cmd', q: 'Entraîne le modèle model sur X_train et y_train.', answers: ['model.fit(X_train, y_train)'], match: ['^model\\.fit\\(X_train, ?y_train\\)$'] },
+    { type: 'mcq', q: 'KMeans est un algorithme…', choices: ['non supervisé (clustering)', 'de régression', 'de classification supervisée', 'de réseau de neurones'], answer: 0 },
+    { type: 'mcq', q: 'Dans une matrice de confusion, les bonnes prédictions sont…', choices: ['sur la diagonale', 'sur la première ligne', 'hors diagonale', 'dans la dernière colonne'], answer: 0 },
+  ],
+  flashcards: [
+    ['Les 3 méthodes de scikit-learn ?', '<code>fit</code>, <code>predict</code>, <code>score</code>'],
+    ['Surapprentissage ?', 'Le modèle mémorise l’entraînement (bruit compris) et généralise mal. Remèdes : plus de données, modèle plus simple, régularisation, validation croisée.'],
+    ['Pourquoi normaliser (StandardScaler) ?', 'Pour que les variables à grande échelle (salaire) n’écrasent pas les petites (âge) dans les modèles sensibles aux distances.'],
+    ['Validation croisée ?', 'Découper en k plis, entraîner k fois en testant sur un pli différent, moyenner les scores.'],
+  ],
+  exercises: [
+    {
+      id: 'py14-e1', title: 'Classifier les iris',
+      prompt: '<p>Sépare <code>X, y</code> en train/test (30 % de test, <code>random_state=0</code>, <code>stratify=y</code>), entraîne un <code>KNeighborsClassifier</code> nommé <code>modele</code>, et stocke la précision sur le test dans <code>precision</code>. Elle doit dépasser 0.9.</p>',
+      starter: 'from sklearn.datasets import load_iris\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nX, y = load_iris(return_X_y=True)\n\nmodele = None\nprecision = 0\nprint(precision)',
+      check: "from sklearn.neighbors import KNeighborsClassifier\nassert isinstance(modele, KNeighborsClassifier), 'modele doit être un KNeighborsClassifier.'\nassert hasattr(modele, 'classes_'), 'N’oublie pas modele.fit(X_train, y_train).'\nassert 0.9 < precision <= 1, f'precision = {precision} : elle doit dépasser 0.9 (calcule-la sur le jeu de test).'",
+      hint: 'X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=0, stratify=y) ; precision = modele.score(X_test, y_test)',
+      solution: 'from sklearn.datasets import load_iris\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neighbors import KNeighborsClassifier\nX, y = load_iris(return_X_y=True)\n\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=0, stratify=y)\nmodele = KNeighborsClassifier(n_neighbors=5).fit(X_train, y_train)\nprecision = modele.score(X_test, y_test)\nprint(precision)',
+    },
+    {
+      id: 'py14-e2', title: 'Prédire un salaire',
+      prompt: '<p>Entraîne une <code>LinearRegression</code> (<code>modele</code>) sur les années d’expérience <code>X</code> → salaire <code>y</code>, puis stocke dans <code>prediction</code> le salaire prédit pour <b>10 ans</b> d’expérience (un nombre).</p>',
+      starter: 'import numpy as np\nfrom sklearn.linear_model import LinearRegression\nX = np.array([[1], [2], [3], [5], [7], [8]])\ny = np.array([4500, 5200, 6100, 7800, 9400, 10300])\n\nmodele = None\nprediction = 0\nprint(prediction)',
+      check: "import numpy as np\nref = np.polyval(np.polyfit(X.ravel(), y, 1), 10)\nassert hasattr(modele, 'coef_'), 'Entraîne modele avec fit(X, y).'\nassert abs(float(np.ravel(prediction)[0]) - ref) < 1, f'Pour 10 ans on attend environ {ref:.0f}. Attention : predict attend [[10]] (une matrice).'",
+      hint: 'modele = LinearRegression().fit(X, y) ; prediction = modele.predict([[10]])[0]',
+      solution: 'import numpy as np\nfrom sklearn.linear_model import LinearRegression\nX = np.array([[1], [2], [3], [5], [7], [8]])\ny = np.array([4500, 5200, 6100, 7800, 9400, 10300])\n\nmodele = LinearRegression().fit(X, y)\nprediction = modele.predict([[10]])[0]\nprint(prediction)',
+    },
+    {
+      id: 'py14-e3', title: 'Segmenter des points',
+      prompt: '<p>Regroupe les points <code>X</code> en <b>3</b> clusters avec <code>KMeans</code> (<code>n_init=10</code>, <code>random_state=0</code>) et stocke les étiquettes dans <code>groupes</code> et le nombre de points du plus gros groupe dans <code>taille_max</code>.</p>',
+      starter: 'import numpy as np\nfrom sklearn.cluster import KMeans\nrng = np.random.default_rng(7)\nX = np.vstack([rng.normal(c, 0.5, (n, 2)) for c, n in [((0, 0), 40), ((5, 5), 25), ((0, 6), 35)]])\n\ngroupes = None\ntaille_max = 0\nprint(taille_max)',
+      check: "import numpy as np\nassert groupes is not None and len(groupes) == len(X), 'groupes doit contenir une étiquette par point (km.labels_).'\nassert len(set(np.asarray(groupes).tolist())) == 3, 'Il faut 3 groupes.'\nassert taille_max == 40, f'Le plus gros groupe contient 40 points, tu as {taille_max}.'",
+      hint: 'km = KMeans(n_clusters=3, n_init=10, random_state=0).fit(X) ; groupes = km.labels_ ; np.bincount(groupes).max()',
+      solution: 'import numpy as np\nfrom sklearn.cluster import KMeans\nrng = np.random.default_rng(7)\nX = np.vstack([rng.normal(c, 0.5, (n, 2)) for c, n in [((0, 0), 40), ((5, 5), 25), ((0, 6), 35)]])\n\nkm = KMeans(n_clusters=3, n_init=10, random_state=0).fit(X)\ngroupes = km.labels_\ntaille_max = np.bincount(groupes).max()\nprint(taille_max)',
+    },
+  ],
+});

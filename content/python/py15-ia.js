@@ -1,0 +1,132 @@
+/* Python · Module 15 : Intelligence artificielle et réseaux de neurones */
+EX280.addChapter({
+  track: 'python',
+  id: 'py15',
+  num: 15,
+  level: 'Intelligence artificielle',
+  title: 'Réseaux de neurones et IA moderne',
+  short: 'Deep learning & IA',
+  goal: 'Construire un neurone puis un réseau de neurones de A à Z avec NumPy, comprendre la rétropropagation, reconnaître des chiffres manuscrits, et découvrir PyTorch et les idées derrière les LLM (tokens, embeddings, attention).',
+  sections: [
+    {
+      id: 'neurone',
+      title: 'Le neurone artificiel',
+      blocks: [
+        { t: 'p', h: 'Un <b>neurone</b> fait trois choses : il multiplie chaque entrée par un <b>poids</b>, additionne le tout avec un <b>biais</b>, puis passe le résultat dans une <b>fonction d’activation</b> non linéaire. Apprendre = trouver les bons poids.' },
+        { t: 'diagram', caption: 'z = x₁·w₁ + x₂·w₂ + x₃·w₃ + b, puis sortie = activation(z).',
+          svg: () => D.svg(760, 210, [
+            D.box(20, 20, 90, 40, 'x₁', 'code'), D.box(20, 85, 90, 40, 'x₂', 'code'), D.box(20, 150, 90, 40, 'x₃', 'code'),
+            D.arrow(110, 40, 300, 95, 'w₁'), D.arrow(110, 105, 300, 105, 'w₂'), D.arrow(110, 170, 300, 115, 'w₃'),
+            D.box(300, 70, 140, 70, 'Σ + b', 'accent', 'somme pondérée z'),
+            D.arrow(440, 105, 510, 105, ''),
+            D.box(510, 70, 120, 70, 'activation', 'warn', 'sigmoïde, ReLU'),
+            D.arrow(630, 105, 690, 105, ''),
+            D.box(690, 80, 60, 50, 'ŷ', 'ok'),
+          ], 'Neurone') },
+        { t: 'py', code: 'import numpy as np\n\ndef sigmoide(z):\n    return 1 / (1 + np.exp(-z))          # écrase tout entre 0 et 1\n\ndef relu(z):\n    return np.maximum(0, z)               # 0 si négatif, sinon z\n\nx = np.array([0.5, 1.0, -1.5])           # entrées\nw = np.array([0.8, -0.2, 0.4])           # poids\nb = 0.1                                   # biais\nz = x @ w + b\nprint(f"z = {z:.3f}   sigmoïde = {sigmoide(z):.3f}   relu = {relu(z):.3f}")\n\nimport matplotlib.pyplot as plt\nt = np.linspace(-6, 6, 200)\nplt.figure(figsize=(6, 2.8))\nplt.plot(t, sigmoide(t), label="sigmoïde"); plt.plot(t, relu(t) / 6, label="ReLU (÷6)"); plt.plot(t, np.tanh(t), label="tanh")\nplt.legend(); plt.grid(alpha=.3); plt.title("Fonctions d\'activation")' },
+        { t: 'callout', kind: 'info', title: 'Pourquoi une activation non linéaire ?', h: 'Sans elle, empiler des couches revient à une seule multiplication de matrices : le réseau ne pourrait apprendre que des droites. La non-linéarité permet d’approcher n’importe quelle fonction.' },
+      ],
+    },
+    {
+      id: 'reseau',
+      title: 'Un réseau de neurones from scratch',
+      blocks: [
+        { t: 'p', h: 'Le problème <b>XOR</b> : la sortie vaut 1 si exactement une des deux entrées vaut 1. Un seul neurone n’y arrive pas (ce n’est pas séparable par une droite). Il faut une <b>couche cachée</b>.' },
+        { t: 'list', items: [
+          '<b>Propagation avant</b> : calculer la prédiction couche par couche (<code>X @ W + b</code> puis activation).',
+          '<b>Perte</b> (loss) : mesurer l’erreur, ici l’erreur quadratique moyenne.',
+          '<b>Rétropropagation</b> : calculer, grâce à la dérivation en chaîne, comment chaque poids influence l’erreur (le <b>gradient</b>).',
+          '<b>Descente de gradient</b> : déplacer chaque poids d’un petit pas (le <b>learning rate</b>) dans la direction qui réduit l’erreur. Répéter des milliers de fois.',
+        ] },
+        { t: 'py', code: 'import numpy as np\nrng = np.random.default_rng(1)\n\nX = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)\ny = np.array([[0], [1], [1], [0]], dtype=float)\n\nsig = lambda z: 1 / (1 + np.exp(-z))\nW1, b1 = rng.normal(0, 1, (2, 4)), np.zeros((1, 4))   # 2 entrées → 4 neurones cachés\nW2, b2 = rng.normal(0, 1, (4, 1)), np.zeros((1, 1))   # 4 → 1 sortie\nlr = 1.0\npertes = []\n\nfor epoque in range(5000):\n    # 1. propagation avant\n    h = sig(X @ W1 + b1)\n    sortie = sig(h @ W2 + b2)\n    # 2. perte\n    perte = np.mean((sortie - y) ** 2)\n    pertes.append(perte)\n    # 3. rétropropagation (règle de la chaîne)\n    d_sortie = 2 * (sortie - y) / len(X) * sortie * (1 - sortie)\n    d_h = (d_sortie @ W2.T) * h * (1 - h)\n    # 4. descente de gradient\n    W2 -= lr * h.T @ d_sortie;  b2 -= lr * d_sortie.sum(axis=0, keepdims=True)\n    W1 -= lr * X.T @ d_h;       b1 -= lr * d_h.sum(axis=0, keepdims=True)\n\nprint("perte finale :", round(pertes[-1], 5))\nprint("prédictions :", sortie.ravel().round(3), "→", (sortie.ravel() > 0.5).astype(int))', title: 'XOR appris par un réseau 2-4-1' },
+        { t: 'py', code: 'import matplotlib.pyplot as plt\nplt.figure(figsize=(6, 2.8))\nplt.plot(pertes, color="#3776ab")\nplt.yscale("log"); plt.xlabel("époque"); plt.ylabel("perte"); plt.title("Le réseau apprend : la perte diminue")' },
+        { t: 'callout', kind: 'exam', title: 'Tu viens de faire du deep learning', h: 'PyTorch, TensorFlow et compagnie automatisent exactement ces 4 étapes : ils calculent les gradients tout seuls (<b>autograd</b>), sur GPU, pour des réseaux de millions ou milliards de poids.' },
+      ],
+    },
+    {
+      id: 'chiffres',
+      title: 'Reconnaître des chiffres manuscrits',
+      blocks: [
+        { t: 'p', h: 'Jeu de données <b>digits</b> : 1 797 images de chiffres de 8×8 pixels. Chaque image devient un vecteur de 64 nombres. On entraîne un réseau de neurones multicouche (<code>MLPClassifier</code>).' },
+        { t: 'py', code: 'from sklearn.datasets import load_digits\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.neural_network import MLPClassifier\nimport matplotlib.pyplot as plt\nimport warnings\nwarnings.filterwarnings("ignore")   # masque l\'avertissement de convergence\n\ndigits = load_digits()\nX, y = digits.data / 16.0, digits.target          # pixels normalisés entre 0 et 1\nX_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, random_state=0)\n\nreseau = MLPClassifier(hidden_layer_sizes=(64,), max_iter=300, random_state=0)\nreseau.fit(X_train, y_train)\nprint(f"précision sur des chiffres jamais vus : {reseau.score(X_test, y_test):.1%}")\n\npred = reseau.predict(X_test[:10])\nfig, axes = plt.subplots(1, 10, figsize=(10, 1.6))\nfor ax, img, p, v in zip(axes, X_test[:10], pred, y_test[:10]):\n    ax.imshow(img.reshape(8, 8), cmap="gray_r"); ax.axis("off")\n    ax.set_title(f"{p}", color="green" if p == v else "red")', title: 'Patiente quelques secondes pendant l’entraînement' },
+        { t: 'callout', kind: 'tip', title: 'Les grandes familles de réseaux', h: '<b>MLP</b> (couches denses) pour des données tabulaires simples ; <b>CNN</b> (convolutions) pour les images ; <b>RNN/LSTM</b> autrefois pour les séquences ; <b>Transformers</b> aujourd’hui pour le texte, l’image, le son : c’est l’architecture des LLM comme Claude ou GPT.' },
+      ],
+    },
+    {
+      id: 'pytorch',
+      title: 'Le même travail avec PyTorch',
+      blocks: [
+        { t: 'p', h: '<b>PyTorch</b> est la bibliothèque de deep learning la plus utilisée en recherche et en industrie. Elle n’est pas disponible dans le navigateur, mais voici à quoi ressemble le réseau XOR : compare avec ta version NumPy, les 4 étapes sont les mêmes.' },
+        { t: 'code', lang: 'py', title: 'xor_pytorch.py (à lancer sur ton PC après pip install torch)', code: 'import torch\nfrom torch import nn\n\nX = torch.tensor([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=torch.float32)\ny = torch.tensor([[0], [1], [1], [0]], dtype=torch.float32)\n\nmodele = nn.Sequential(          # 2 → 4 → 1\n    nn.Linear(2, 4), nn.Sigmoid(),\n    nn.Linear(4, 1), nn.Sigmoid(),\n)\nperte_fn = nn.MSELoss()\noptimiseur = torch.optim.SGD(modele.parameters(), lr=1.0)\n\nfor epoque in range(5000):\n    sortie = modele(X)               # 1. propagation avant\n    perte = perte_fn(sortie, y)      # 2. perte\n    optimiseur.zero_grad()\n    perte.backward()                 # 3. rétropropagation AUTOMATIQUE\n    optimiseur.step()                # 4. descente de gradient\n\nprint(modele(X).detach().round())' },
+        { t: 'table', head: ['NumPy (toi)', 'PyTorch'], rows: [
+          ['<code>np.array</code>', '<code>torch.tensor</code> (peut aller sur GPU : <code>.to("cuda")</code>)'],
+          ['<code>X @ W1 + b1</code>', '<code>nn.Linear(2, 4)</code>'],
+          ['dérivées écrites à la main', '<code>perte.backward()</code> (autograd)'],
+          ['<code>W -= lr * grad</code>', '<code>optimiseur.step()</code> (SGD, Adam…)'],
+        ] },
+      ],
+    },
+    {
+      id: 'llm',
+      title: 'Comment fonctionne un LLM (en résumé)',
+      blocks: [
+        { t: 'list', items: [
+          '<b>Tokens</b> : le texte est découpé en morceaux (mots ou bouts de mots), chacun reçoit un numéro.',
+          '<b>Embeddings</b> : chaque token devient un vecteur de nombres ; des sens proches donnent des vecteurs proches.',
+          '<b>Attention</b> : chaque token « regarde » les autres et pondère leur importance pour comprendre le contexte.',
+          '<b>Prédiction du token suivant</b> : le modèle, entraîné sur d’énormes quantités de texte, donne une probabilité à chaque token possible ; on en choisit un, on recommence.',
+        ] },
+        { t: 'py', code: 'import numpy as np\n# Embeddings jouets en 3 dimensions (les vrais en ont des milliers)\nvec = {\n    "roi":    np.array([0.9, 0.8, 0.1]),\n    "reine":  np.array([0.9, 0.1, 0.8]),\n    "homme":  np.array([0.1, 0.9, 0.1]),\n    "femme":  np.array([0.1, 0.1, 0.9]),\n    "pomme":  np.array([-0.7, 0.0, 0.1]),\n}\ndef cosinus(a, b):\n    return a @ b / (np.linalg.norm(a) * np.linalg.norm(b))\n\nprint("roi ~ reine :", round(cosinus(vec["roi"], vec["reine"]), 2))\nprint("roi ~ pomme :", round(cosinus(vec["roi"], vec["pomme"]), 2))\ncible = vec["roi"] - vec["homme"] + vec["femme"]       # la célèbre analogie\nprint("roi - homme + femme ≈", max(vec, key=lambda m: cosinus(vec[m], cible)))', title: 'Embeddings et similarité cosinus' },
+        { t: 'py', code: 'import numpy as np\n\ndef softmax(z):\n    e = np.exp(z - z.max(axis=-1, keepdims=True))\n    return e / e.sum(axis=-1, keepdims=True)\n\n# Self-attention minimale : 3 tokens, dimension 4\nrng = np.random.default_rng(0)\ntokens = ["le", "chat", "dort"]\nE = rng.normal(size=(3, 4))                       # embeddings\nWq, Wk, Wv = (rng.normal(size=(4, 4)) for _ in range(3))\nQ, K, V = E @ Wq, E @ Wk, E @ Wv                  # requêtes, clés, valeurs\npoids = softmax(Q @ K.T / np.sqrt(4))             # qui regarde qui ?\nsortie = poids @ V                                 # mélange pondéré du contexte\nfor t, p in zip(tokens, poids.round(2)):\n    print(f"{t:5} regarde", dict(zip(tokens, p)))', title: 'Le cœur d’un Transformer : l’attention' },
+        { t: 'callout', kind: 'tip', title: 'Et maintenant ?', h: 'Pour continuer : approfondir PyTorch (cours fast.ai, documentation officielle), la bibliothèque <b>Hugging Face Transformers</b> pour utiliser des modèles pré-entraînés, et apprendre à appeler des API de LLM depuis Python pour construire tes propres applications d’IA (chatbots, RAG, agents). Tu as toutes les bases pour y arriver 💪' },
+      ],
+    },
+  ],
+  commands: [
+    { id: 'ia-activations', cmd: 'sigmoïde / ReLU / softmax', cat: 'Deep learning', summary: 'Fonctions d’activation.', why: 'Apporter la non-linéarité, produire des probabilités.', syntax: 'sigmoide(z) = 1 / (1 + exp(-z))\nrelu(z) = max(0, z)\nsoftmax(z) = exp(z) / sum(exp(z))', options: [['sigmoïde', 'Sortie binaire (0-1)'], ['ReLU', 'Couches cachées (le plus courant)'], ['softmax', 'Probabilités sur plusieurs classes']], examples: [['import numpy as np\nz = np.array([2.0, 1.0, 0.1])\nprint(np.exp(z) / np.exp(z).sum())', '']] },
+    { id: 'ia-training', cmd: 'forward / loss / backward / step', cat: 'Deep learning', summary: 'La boucle d’entraînement d’un réseau.', why: 'Identique dans tous les frameworks.', syntax: 'sortie = modele(X)\nperte = perte_fn(sortie, y)\noptimiseur.zero_grad(); perte.backward(); optimiseur.step()', options: [['learning rate', 'Taille du pas'], ['époque', 'Un passage sur toutes les données'], ['batch', 'Sous-ensemble traité à la fois']], examples: [] },
+    { id: 'ia-mlp', cmd: 'MLPClassifier', cat: 'Deep learning', summary: 'Réseau de neurones multicouche de scikit-learn.', why: 'Tester un réseau de neurones en 3 lignes.', syntax: 'MLPClassifier(hidden_layer_sizes=(64, 32), activation="relu", max_iter=300)', options: [['hidden_layer_sizes', 'Taille de chaque couche cachée'], ['alpha', 'Régularisation']], examples: [] },
+    { id: 'ia-cosine', cmd: 'similarité cosinus', cat: 'IA', summary: 'Mesurer la proximité de deux vecteurs.', why: 'Recherche sémantique, embeddings, RAG.', syntax: 'cos = a @ b / (np.linalg.norm(a) * np.linalg.norm(b))', options: [['1', 'Même direction'], ['0', 'Sans rapport'], ['-1', 'Opposés']], examples: [['import numpy as np\na, b = np.array([1, 2]), np.array([2, 4])\nprint(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))', '']] },
+  ],
+  quiz: [
+    { type: 'mcq', q: 'Que calcule un neurone avant son activation ?', choices: ['Une somme pondérée des entrées plus un biais', 'Le maximum des entrées', 'La moyenne des poids', 'Une dérivée'], answer: 0 },
+    { type: 'mcq', q: 'À quoi sert la rétropropagation ?', choices: ['Calculer le gradient de la perte par rapport à chaque poids', 'Faire la prédiction', 'Charger les données', 'Normaliser les entrées'], answer: 0 },
+    { type: 'mcq', q: 'Pourquoi un seul neurone ne peut pas apprendre XOR ?', choices: ['XOR n’est pas séparable par une droite', 'XOR a trop de données', 'Il faut une sigmoïde', 'XOR n’a pas de solution'], answer: 0 },
+    { type: 'mcq', q: 'Le learning rate trop grand provoque…', choices: ['une perte qui oscille ou diverge', 'un apprentissage plus précis', 'plus de couches', 'rien du tout'], answer: 0 },
+    { type: 'mcq', q: 'Dans PyTorch, quelle ligne calcule automatiquement les gradients ?', choices: ['perte.backward()', 'optimiseur.step()', 'modele(X)', 'torch.tensor()'], answer: 0 },
+    { type: 'mcq', q: 'Qu’est-ce qu’un embedding ?', choices: ['Un vecteur de nombres représentant le sens d’un token', 'Un fichier compressé', 'Une couche de convolution', 'Une fonction de perte'], answer: 0 },
+    { type: 'cmd', q: 'Écris l’expression NumPy de la sigmoïde de z.', answers: ['1 / (1 + np.exp(-z))'], match: ['^1 ?/ ?\\(1 ?\\+ ?np\\.exp\\(-z\\)\\)$'] },
+  ],
+  flashcards: [
+    ['Les 4 étapes de l’entraînement ?', 'Propagation avant → perte → rétropropagation → mise à jour des poids (descente de gradient).'],
+    ['ReLU ?', '<code>max(0, z)</code> : l’activation la plus utilisée dans les couches cachées.'],
+    ['Softmax ?', 'Transforme des scores en probabilités qui somment à 1.'],
+    ['Architecture des LLM ?', 'Le <b>Transformer</b>, basé sur le mécanisme d’<b>attention</b>.'],
+  ],
+  exercises: [
+    {
+      id: 'py15-e1', title: 'Sigmoïde et sa dérivée',
+      prompt: '<p>Écris <code>sigmoide(z)</code> (qui fonctionne sur des tableaux NumPy) et <code>derivee(z)</code> = sigmoide(z) × (1 − sigmoide(z)). C’est la dérivée utilisée dans la rétropropagation.</p>',
+      starter: 'import numpy as np\n\ndef sigmoide(z):\n    pass\n\ndef derivee(z):\n    pass\n\nprint(sigmoide(np.array([-2, 0, 2])), derivee(0))',
+      check: "import numpy as np\nz = np.array([-3.0, 0.0, 1.5])\nassert np.allclose(sigmoide(z), 1 / (1 + np.exp(-z))), 'sigmoide(z) = 1 / (1 + np.exp(-z))'\nassert abs(derivee(0) - 0.25) < 1e-9, 'derivee(0) doit valoir 0.25.'\nassert np.allclose(derivee(z), sigmoide(z) * (1 - sigmoide(z))), 'derivee(z) = s * (1 - s)'",
+      hint: 'Utilise np.exp pour que ça marche sur des tableaux.',
+      solution: 'import numpy as np\n\ndef sigmoide(z):\n    return 1 / (1 + np.exp(-z))\n\ndef derivee(z):\n    s = sigmoide(z)\n    return s * (1 - s)\n\nprint(sigmoide(np.array([-2, 0, 2])), derivee(0))',
+    },
+    {
+      id: 'py15-e2', title: 'Une couche dense',
+      prompt: '<p>Écris <code>couche(X, W, b)</code> qui renvoie <code>ReLU(X @ W + b)</code>. Puis calcule <code>sortie = couche(X, W, b)</code> pour les données fournies (forme attendue : 3 × 2).</p>',
+      starter: 'import numpy as np\nX = np.array([[1.0, 2.0, -1.0], [0.5, -1.0, 2.0], [-1.0, 0.0, 1.0]])\nW = np.array([[0.2, -0.5], [0.4, 0.1], [-0.3, 0.8]])\nb = np.array([0.1, -0.2])\n\ndef couche(X, W, b):\n    pass\n\nsortie = None\nprint(sortie)',
+      check: "import numpy as np\nattendu = np.maximum(0, X @ W + b)\nassert sortie is not None and np.shape(sortie) == (3, 2), 'sortie doit avoir la forme (3, 2).'\nassert np.allclose(sortie, attendu), f'Attendu :\\n{attendu}'\nassert np.allclose(couche(np.ones((1, 3)), W, b), np.maximum(0, np.ones((1, 3)) @ W + b)), 'couche doit fonctionner pour toute entrée.'",
+      hint: 'return np.maximum(0, X @ W + b)',
+      solution: 'import numpy as np\nX = np.array([[1.0, 2.0, -1.0], [0.5, -1.0, 2.0], [-1.0, 0.0, 1.0]])\nW = np.array([[0.2, -0.5], [0.4, 0.1], [-0.3, 0.8]])\nb = np.array([0.1, -0.2])\n\ndef couche(X, W, b):\n    return np.maximum(0, X @ W + b)\n\nsortie = couche(X, W, b)\nprint(sortie)',
+    },
+    {
+      id: 'py15-e3', title: 'Entraîner un perceptron (porte ET)',
+      prompt: '<p>Entraîne un neurone unique (poids <code>w</code> de forme (2,), biais <code>b</code>, activation sigmoïde) à reproduire la porte logique <b>ET</b> par descente de gradient. À la fin, <code>predictions</code> = (sigmoïde(X @ w + b) &gt; 0.5) en entiers doit valoir <code>[0, 0, 0, 1]</code>.</p>',
+      starter: 'import numpy as np\nX = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)\ny = np.array([0, 0, 0, 1], dtype=float)\nw = np.zeros(2)\nb = 0.0\nlr = 0.5\nsig = lambda z: 1 / (1 + np.exp(-z))\n\nfor epoque in range(2000):\n    p = sig(X @ w + b)\n    erreur = p - y\n    # mets à jour w et b ici (gradient de l\'entropie croisée : X.T @ erreur / 4 et erreur.mean())\n    pass\n\npredictions = (sig(X @ w + b) > 0.5).astype(int)\nprint(w, b, predictions)',
+      check: "import numpy as np\nassert list(np.asarray(predictions)) == [0, 0, 0, 1], f'predictions = {predictions}, on attend [0, 0, 0, 1]. Mets à jour w et b dans la boucle.'\nassert w[0] > 0 and w[1] > 0 and b < 0, 'Les poids devraient être positifs et le biais négatif.'",
+      hint: 'w -= lr * X.T @ erreur / len(X) ; b -= lr * erreur.mean()',
+      solution: 'import numpy as np\nX = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)\ny = np.array([0, 0, 0, 1], dtype=float)\nw = np.zeros(2)\nb = 0.0\nlr = 0.5\nsig = lambda z: 1 / (1 + np.exp(-z))\n\nfor epoque in range(2000):\n    p = sig(X @ w + b)\n    erreur = p - y\n    w -= lr * X.T @ erreur / len(X)\n    b -= lr * erreur.mean()\n\npredictions = (sig(X @ w + b) > 0.5).astype(int)\nprint(w, b, predictions)',
+    },
+  ],
+});

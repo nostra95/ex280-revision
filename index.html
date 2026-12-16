@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EX280 · Référentiel de révision OpenShift</title>
+  <title>EX280 · OpenShift · Docker · Python</title>
   <meta name="description" content="Résumé interactif de la formation DO280 pour préparer la certification EX280 : cours, schémas, terminal oc simulé, quiz et flashcards.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ee3d3d'/%3E%3Ctext x='16' y='21' font-size='13' font-family='monospace' fill='white' text-anchor='middle'%3E%3E_%3C/text%3E%3C/svg%3E">
+  <link rel="icon" id="fav" href="assets/img/openshift-icon.png">
   <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
   <header class="topbar">
     <button class="menu-btn" id="menu-btn" aria-label="Menu">☰</button>
-    <a class="brand" href="#/"><span class="logo">&gt;_</span> EX280 <small>· référentiel OpenShift</small></a>
+    <a class="brand" id="brand" href="#/"><img class="logo" id="brand-logo" src="assets/img/openshift-icon.png" alt=""> <span id="brand-name">EX280</span> <small id="brand-sub">· référentiel OpenShift</small></a>
+    <nav class="tracks" id="tracks" aria-label="Parcours"></nav>
     <div class="search">
       <input id="search" type="search" placeholder="Rechercher une commande, une notion…  ( / )" autocomplete="off">
       <div class="search-results" id="search-res"></div>
@@ -28,7 +29,7 @@
   <div class="dock" id="dock">
     <div class="dock-bar" id="dock-bar">
       <span class="dots"><i></i><i></i><i></i></span>
-      <span>student@workstation — simulateur oc</span>
+      <span id="dock-title">student@workstation — simulateur oc</span>
       <span class="sp"></span>
       <button id="dock-missions">🎯 Missions</button>
       <button id="dock-clear">Effacer</button>
@@ -47,10 +48,39 @@
   <script src="content/ch00-environnement.js"></script>
   <script src="content/ch01-declaratif.js"></script>
   <script src="content/ch02-packages.js"></script>
+  <!-- Parcours Docker -->
+  <script src="content/docker/dk01-introduction.js"></script>
+  <script src="content/docker/dk02-images.js"></script>
+  <script src="content/docker/dk03-conteneurs.js"></script>
+  <script src="content/docker/dk04-ports-reseaux.js"></script>
+  <script src="content/docker/dk05-volumes.js"></script>
+  <script src="content/docker/dk06-dockerfile.js"></script>
+  <script src="content/docker/dk07-registres.js"></script>
+  <script src="content/docker/dk08-compose.js"></script>
+  <script src="content/docker/dk09-production.js"></script>
+  <script src="content/docker/dk10-vers-kubernetes.js"></script>
+  <!-- Parcours Python -->
+  <script src="content/python/py01-premiers-pas.js"></script>
+  <script src="content/python/py02-chaines.js"></script>
+  <script src="content/python/py03-conditions.js"></script>
+  <script src="content/python/py04-boucles.js"></script>
+  <script src="content/python/py05-listes.js"></script>
+  <script src="content/python/py06-dictionnaires.js"></script>
+  <script src="content/python/py07-fonctions.js"></script>
+  <script src="content/python/py08-modules.js"></script>
+  <script src="content/python/py09-fichiers-erreurs.js"></script>
+  <script src="content/python/py10-objets.js"></script>
+  <script src="content/python/py11-avance.js"></script>
+  <script src="content/python/py12-numpy.js"></script>
+  <script src="content/python/py13-pandas.js"></script>
+  <script src="content/python/py14-machine-learning.js"></script>
+  <script src="content/python/py15-ia.js"></script>
   <!-- ============================================================================================ -->
 
   <script src="assets/labdata.js"></script>
   <script src="assets/sim.js"></script>
+  <script src="assets/docker-sim.js"></script>
+  <script src="assets/pyconsole.js"></script>
   <script src="assets/terminal.js"></script>
   <script src="assets/app.js"></script>
 </body>

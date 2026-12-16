@@ -1,8 +1,12 @@
-# EX280 · Référentiel de révision OpenShift
+# EX280 · OpenShift · Docker · Python
 
-Site de révision interactif pour la formation **DO280 — Red Hat OpenShift Administration II** et la certification **EX280**.
+Site d'apprentissage interactif en **3 parcours** (onglets en haut de la page, chacun avec son thème et son logo) :
 
-👉 Site en ligne : https://nostra95.github.io/ex280-revision/ (une fois GitHub Pages activé)
+- **EX280 · OpenShift** : révision de la formation **DO280 — Red Hat OpenShift Administration II** pour la certification **EX280**, avec un terminal `oc` simulé.
+- **Docker** : 10 étapes, des conteneurs à Docker Compose et à la mise en production, avec un **terminal docker simulé** (run, build, volumes, réseaux, registres, compose) et 10 missions vérifiées automatiquement.
+- **Python** : 15 modules du débutant à l'IA (bases, structures de données, fonctions, objets, NumPy, Pandas, Matplotlib, scikit-learn, réseaux de neurones). Le code est du **vrai Python** exécuté dans le navigateur grâce à [Pyodide](https://pyodide.org) : cellules modifiables, console `>>>`, 45 exercices auto-corrigés.
+
+👉 Site en ligne : https://nostra95.github.io/ex280-revision/
 
 ## Ce que contient le site
 
@@ -15,7 +19,7 @@ Site de révision interactif pour la formation **DO280 — Red Hat OpenShift Adm
 - **Flashcards** avec suivi « je savais / à revoir ».
 - Progression enregistrée dans le navigateur (localStorage).
 
-## Avancement
+## Avancement du parcours OpenShift
 
 | Chapitre | Statut |
 |---|---|
@@ -48,13 +52,18 @@ assets/
   yaml.js                  mini parseur YAML
   labdata.js               fichiers des exercices et templates du simulateur
   sim.js                   simulateur oc / shell (sans DOM)
-  terminal.js              interface du terminal + missions
+  docker-sim.js            extension docker du simulateur (images, conteneurs, build, compose…)
+  pyconsole.js             Python dans le navigateur (Pyodide) : cellules, console, exercices
+  terminal.js              interface du terminal + missions (un terminal par parcours)
+  img/                     logos des parcours
   app.js                   routeur, pages, quiz, flashcards, recherche
   style.css
 content/
   ch00-environnement.js    un fichier par chapitre
   ch01-declaratif.js
   ch02-packages.js
+  docker/dk01-….js … dk10  parcours Docker
+  python/py01-….js … py15  parcours Python
 ```
 
 > Notes personnelles de révision. Le simulateur imite le comportement des commandes vues en cours ; il ne remplace pas la pratique sur un vrai cluster.
